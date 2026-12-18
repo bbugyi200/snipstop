@@ -1,0 +1,186 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ConfigFile",
+  "description": "Root YAML 1.2 configuration document (`snippets.yml`).",
+  "type": "object",
+  "properties": {
+    "version": {
+      "description": "Configuration schema version (must be `1`).",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "default": 1
+    },
+    "settings": {
+      "description": "Global behavior, Capture profile, and chezmoi settings.",
+      "$ref": "#/$defs/Settings",
+      "default": {
+        "capitalize_aliases": true,
+        "chezmoi": false,
+        "capture": {
+          "tab_mode": "all",
+          "allowlist": []
+        }
+      }
+    },
+    "snippets": {
+      "description": "Global snippets shared across hosts unless filtered by a host profile.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/SnippetSpec"
+      },
+      "default": {}
+    },
+    "scopes": {
+      "description": "Named scope overlays (`scopes.sase`, `scopes.capture`, ...).",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "$ref": "#/$defs/SnippetSpec"
+        }
+      },
+      "default": {}
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "Settings": {
+      "description": "Global configuration settings.",
+      "type": "object",
+      "properties": {
+        "capitalize_aliases": {
+          "description": "Generate initial-capital runtime aliases (for example `Fe` from `fe`).",
+          "type": "boolean",
+          "default": true
+        },
+        "chezmoi": {
+          "description": "Redirect writes under `$HOME` to a plain chezmoi source file and apply it.",
+          "type": "boolean",
+          "default": false
+        },
+        "capture": {
+          "description": "Bob Mac Capture export and direct-`Tab` policy.",
+          "$ref": "#/$defs/CaptureSettings",
+          "default": {
+            "tab_mode": "all",
+            "allowlist": []
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "CaptureSettings": {
+      "description": "Bob Mac Capture export and direct-`Tab` settings.",
+      "type": "object",
+      "properties": {
+        "tab_mode": {
+          "description": "Direct-`Tab` expansion mode (`all`, `allowlist`, or `off`).",
+          "$ref": "#/$defs/CaptureTabMode",
+          "default": "all"
+        },
+        "allowlist": {
+          "description": "Triggers explicitly allowlisted for direct `Tab` expansion in Capture.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        }
+      },
+      "additionalProperties": false
+    },
+    "CaptureTabMode": {
+      "description": "Default direct-`Tab` activation mode for Bob Mac Capture.",
+      "oneOf": [
+        {
+          "description": "Enable prose-guarded direct `Tab` for eligible multi-char and suffix triggers.",
+          "type": "string",
+          "const": "all"
+        },
+        {
+          "description": "Enable direct `Tab` only for `match: suffix` triggers and entries in `allowlist`.",
+          "type": "string",
+          "const": "allowlist"
+        },
+        {
+          "description": "Disable direct `Tab` expansion in Capture (finder card only).",
+          "type": "string",
+          "const": "off"
+        }
+      ]
+    },
+    "SnippetSpec": {
+      "description": "A snippet entry in YAML, supporting both shorthand string and detailed object syntax.",
+      "anyOf": [
+        {
+          "description": "Compact string template shorthand (`fe: \"for example\"`).",
+          "type": "string"
+        },
+        {
+          "description": "Full object form with matching and metadata options.",
+          "$ref": "#/$defs/SnippetDetails"
+        }
+      ]
+    },
+    "SnippetDetails": {
+      "description": "Detailed snippet object form allowing match mode, capitalization, and metadata.",
+      "type": "object",
+      "properties": {
+        "body": {
+          "description": "Snippet template body (`$1`, `${1:default}`, `#[call]`, `#{var}`).",
+          "type": "string"
+        },
+        "match": {
+          "description": "Trigger matching rule (`word` or `suffix`).",
+          "$ref": "#/$defs/MatchMode",
+          "default": "word"
+        },
+        "capitalize": {
+          "description": "Optional per-entry override for runtime initial-capital alias generation.",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "description": {
+          "description": "Human-readable description shown in pickers and exports.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "direct_tab": {
+          "description": "Optional per-entry override for direct `Tab` expansion in Capture.",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "body"
+      ]
+    },
+    "MatchMode": {
+      "description": "Trigger matching policy for a snippet definition.",
+      "oneOf": [
+        {
+          "description": "Whole-word trigger matching (`[A-Za-z0-9_]+`).",
+          "type": "string",
+          "const": "word"
+        },
+        {
+          "description": "Non-whitespace punctuation suffix matching (for example `--`).",
+          "type": "string",
+          "const": "suffix"
+        }
+      ]
+    }
+  }
+}

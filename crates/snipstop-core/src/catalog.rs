@@ -8,6 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::session::iter_tabstop_tokens;
@@ -130,11 +131,13 @@ fn compose_with_aliases(
 }
 
 /// Trigger matching policy for a snippet definition.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum MatchMode {
+    /// Whole-word trigger matching (`[A-Za-z0-9_]+`).
     #[default]
     Word,
+    /// Non-whitespace punctuation suffix matching (for example `--`).
     Suffix,
 }
 
@@ -643,7 +646,7 @@ fn resolve_snippet_references(catalog: &BTreeMap<String, String>) -> BTreeMap<St
         .collect()
 }
 
-fn uppercase_first_scalar(value: &str) -> String {
+pub fn uppercase_first_scalar(value: &str) -> String {
     let Some(first) = value.chars().next() else {
         return String::new();
     };
@@ -763,6 +766,47 @@ impl<'a> SnippetReferenceResolver<'a> {
         truncate_utf8(&mut expanded, MAX_EXPANDED_BYTES);
         expanded
     }
+}
+
+pub(crate) struct CallNameSpan {
+    pub name_start: usize,
+    pub name_end: usize,
+    pub name: String,
+}
+
+pub(crate) fn find_snippet_call_name_spans(template: &str) -> Vec<CallNameSpan> {
+    let mut spans = Vec::new();
+    let mut cursor = 0usize;
+    while cursor < template.len() {
+        if !starts_snippet_reference(template, cursor) {
+            cursor += template[cursor..]
+                .chars()
+                .next()
+                .map(char::len_utf8)
+                .unwrap_or(1);
+            continue;
+        }
+        let Some(close) = find_matching_call_bracket(template, cursor + 1) else {
+            cursor += 1;
+            continue;
+        };
+        let body = &template[cursor + 2..close];
+        if let Some((name, _)) = parse_call_body(body) {
+            let leading_ws = body.len() - body.trim_start().len();
+            let trimmed = body.trim();
+            let delimiter = trimmed.find(['(', ':']).unwrap_or(trimmed.len());
+            let raw_name = trimmed[..delimiter].trim_end();
+            let name_start = cursor + 2 + leading_ws;
+            let name_end = name_start + raw_name.len();
+            spans.push(CallNameSpan {
+                name_start,
+                name_end,
+                name,
+            });
+        }
+        cursor = close + 1;
+    }
+    spans
 }
 
 fn iter_raw_snippet_calls(template: &str) -> Vec<RawSnippetCall> {
