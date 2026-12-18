@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "expansion": [
+    {
+      "name": "plain_text",
+      "template": "hello",
+      "encoding": "scalar",
+      "text": "hello",
+      "stops": [],
+      "exit": 5
+    },
+    {
+      "name": "multiple_tabstops",
+      "template": "x$1 y$2!$0",
+      "encoding": "scalar",
+      "text": "x y!",
+      "stops": [
+        { "index": 1, "location": 1, "length": 0 },
+        { "index": 2, "location": 3, "length": 0 },
+        { "index": 0, "location": 4, "length": 0 }
+      ],
+      "exit": 4
+    },
+    {
+      "name": "placeholder_defaults_and_escapes",
+      "template": "x${1:hello} ${2:a\\}b} $1",
+      "encoding": "scalar",
+      "text": "xhello a}b ",
+      "stops": [
+        { "index": 1, "location": 1, "length": 5 },
+        { "index": 2, "location": 7, "length": 3 },
+        { "index": 0, "location": 11, "length": 0 }
+      ],
+      "exit": 11
+    },
+    {
+      "name": "coalesced_exit",
+      "template": "$1",
+      "encoding": "scalar",
+      "text": "",
+      "stops": [{ "index": 1, "location": 0, "length": 0 }],
+      "exit": 0
+    },
+    {
+      "name": "distinct_exit",
+      "template": "$1x$0y",
+      "encoding": "scalar",
+      "text": "xy",
+      "stops": [
+        { "index": 1, "location": 0, "length": 0 },
+        { "index": 0, "location": 1, "length": 0 }
+      ],
+      "exit": 1
+    },
+    {
+      "name": "emoji_scalar_offsets",
+      "template": "🧭 $1 → $2.",
+      "encoding": "scalar",
+      "text": "🧭  → .",
+      "stops": [
+        { "index": 1, "location": 2, "length": 0 },
+        { "index": 2, "location": 5, "length": 0 },
+        { "index": 0, "location": 6, "length": 0 }
+      ],
+      "exit": 6
+    },
+    {
+      "name": "emoji_utf16_offsets",
+      "template": "🧭 $1 → $2.",
+      "encoding": "utf16",
+      "text": "🧭  → .",
+      "stops": [
+        { "index": 1, "location": 3, "length": 0 },
+        { "index": 2, "location": 6, "length": 0 },
+        { "index": 0, "location": 7, "length": 0 }
+      ],
+      "exit": 7
+    },
+    {
+      "name": "emoji_utf8_offsets",
+      "template": "🧭 $1 → $2.",
+      "encoding": "utf8",
+      "text": "🧭  → .",
+      "stops": [
+        { "index": 1, "location": 5, "length": 0 },
+        { "index": 2, "location": 10, "length": 0 },
+        { "index": 0, "location": 11, "length": 0 }
+      ],
+      "exit": 11
+    }
+  ],
+  "catalog": [
+    {
+      "name": "literal_double_underscore_reference",
+      "definitions": [
+        { "trigger": "a__b", "template": "literal", "scope": "global" },
+        { "trigger": "outer", "template": "#[a__b]", "scope": "global" }
+      ],
+      "capitalize_aliases": false,
+      "expected_template": "literal$0",
+      "expected_diagnostics": []
+    },
+    {
+      "name": "suffix_scope_and_variable_diagnostics",
+      "definitions": [
+        { "trigger": "--", "template": "—", "scope": "global", "match_mode": "suffix" },
+        { "trigger": "global", "template": "#[capture] #{project}", "scope": "global" },
+        { "trigger": "capture", "template": "#{project}", "scope": { "named": "capture" } }
+      ],
+      "capitalize_aliases": false,
+      "suffix_valid": true,
+      "required_vars": ["project"],
+      "expected_diagnostics": ["scope_violation", "unguarded_variable"]
+    },
+    {
+      "name": "default_placeholder_call_and_positional_argument",
+      "definitions": [
+        { "trigger": "target", "template": "${1:value}$0", "scope": "global" },
+        { "trigger": "outer", "template": "#[target:given]", "scope": "global" }
+      ],
+      "capitalize_aliases": false,
+      "expected_template": "given$0",
+      "expected_diagnostics": []
+    }
+  ]
+}
