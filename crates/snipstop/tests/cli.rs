@@ -334,6 +334,43 @@ snippets:
 }
 
 #[test]
+fn vscode_export_cli_separates_bare_tabstops_from_numeric_repeats() {
+    let harness = Harness::new();
+    fs::write(
+        harness.config_path(),
+        r#"
+version: 1
+snippets:
+  num_pair: "$1${1:2} $2!"
+  num_year: "$1$1${1:2026}"
+  num_exit: "$0${0:5}"
+  num_cross: "$1$2${1:9}"
+  num_empty_default: "$1${1:}5"
+  num_multi_digit: "$12${12:3}"
+  num_real_twelve: "$12"
+"#,
+    )
+    .unwrap();
+
+    let out_path = harness.home.path().join("snippets.code-snippets");
+    harness.run_ok(&[
+        "export",
+        "--format",
+        "vscode",
+        "--output",
+        out_path.to_str().unwrap(),
+    ]);
+    let parsed: Value = serde_json::from_str(&fs::read_to_string(&out_path).unwrap()).unwrap();
+    assert_eq!(parsed["num_pair"]["body"][0], "${1}2 $2!");
+    assert_eq!(parsed["num_year"]["body"][0], "${1}2026");
+    assert_eq!(parsed["num_exit"]["body"][0], "${0}5");
+    assert_eq!(parsed["num_cross"]["body"][0], "$1${2}9");
+    assert_eq!(parsed["num_empty_default"]["body"][0], "${1}5");
+    assert_eq!(parsed["num_multi_digit"]["body"][0], "${12}3");
+    assert_eq!(parsed["num_real_twelve"]["body"][0], "$12");
+}
+
+#[test]
 fn migrate_from_synthetic_sase_yaml() {
     let harness = Harness::new();
     let sase = harness.home.path().join("sase.yml");

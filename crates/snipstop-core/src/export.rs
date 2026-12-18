@@ -286,6 +286,7 @@ pub fn to_vscode_snippet_body(template: &str) -> String {
     let mut out = String::with_capacity(template.len());
     let mut cursor = 0usize;
     let mut seen_stops = BTreeSet::new();
+    let mut pending_bare_stop: Option<usize> = None;
 
     while cursor < bytes.len() {
         if bytes[cursor] == b'\\' {
@@ -295,15 +296,19 @@ pub fn to_vscode_snippet_body(template: &str) -> String {
             }
             let slash_count = cursor - start;
             if cursor < bytes.len() && bytes[cursor] == b'$' {
-                out.extend(std::iter::repeat_n("\\\\", slash_count / 2));
+                let pairs = slash_count / 2;
+                if pairs > 0 {
+                    flush_pending_bare_stop(&mut pending_bare_stop, "\\\\", &mut out);
+                    out.extend(std::iter::repeat_n("\\\\", pairs));
+                }
                 if slash_count % 2 == 1 {
-                    out.push_str("\\$");
+                    push_vscode_fragment(&mut pending_bare_stop, "\\$", &mut out);
                     cursor += 1;
                     continue;
                 }
                 // Even backslash count leaves an active `$` token below.
             } else {
-                out.push_str(&template[start..cursor]);
+                push_vscode_fragment(&mut pending_bare_stop, &template[start..cursor], &mut out);
                 continue;
             }
         }
@@ -314,19 +319,24 @@ pub fn to_vscode_snippet_body(template: &str) -> String {
                     match default {
                         Some(text) => {
                             let escaped = escape_vscode_snippet_text(&text);
-                            out.push_str(&format!("${{{index}:{escaped}}}"));
+                            let token = format!("${{{index}:{escaped}}}");
+                            push_vscode_fragment(&mut pending_bare_stop, &token, &mut out);
                         }
                         None => {
-                            out.push_str(&format!("${index}"));
+                            // Defer bare `$N` until the next nonempty fragment so leading digits
+                            // from flattened repeats cannot merge into the tabstop number.
+                            flush_pending_bare_stop(&mut pending_bare_stop, "$", &mut out);
+                            pending_bare_stop = Some(index);
                         }
                     }
                 } else if let Some(text) = default {
-                    out.push_str(&escape_vscode_snippet_text(&text));
+                    let escaped = escape_vscode_snippet_text(&text);
+                    push_vscode_fragment(&mut pending_bare_stop, &escaped, &mut out);
                 }
                 cursor = end;
                 continue;
             }
-            out.push_str("\\$");
+            push_vscode_fragment(&mut pending_bare_stop, "\\$", &mut out);
             cursor += 1;
             continue;
         }
@@ -335,11 +345,45 @@ pub fn to_vscode_snippet_body(template: &str) -> String {
             .chars()
             .next()
             .expect("valid UTF-8 boundary");
-        out.push(ch);
-        cursor += ch.len_utf8();
+        let ch_len = ch.len_utf8();
+        push_vscode_fragment(
+            &mut pending_bare_stop,
+            &template[cursor..cursor + ch_len],
+            &mut out,
+        );
+        cursor += ch_len;
+    }
+
+    if let Some(index) = pending_bare_stop.take() {
+        let _ = std::fmt::Write::write_fmt(&mut out, format_args!("${index}"));
     }
 
     out
+}
+
+fn flush_pending_bare_stop(
+    pending_bare_stop: &mut Option<usize>,
+    next_fragment: &str,
+    out: &mut String,
+) {
+    if next_fragment.is_empty() {
+        return;
+    }
+    if let Some(index) = pending_bare_stop.take() {
+        if next_fragment.as_bytes()[0].is_ascii_digit() {
+            let _ = std::fmt::Write::write_fmt(out, format_args!("${{{index}}}"));
+        } else {
+            let _ = std::fmt::Write::write_fmt(out, format_args!("${index}"));
+        }
+    }
+}
+
+fn push_vscode_fragment(pending_bare_stop: &mut Option<usize>, fragment: &str, out: &mut String) {
+    if fragment.is_empty() {
+        return;
+    }
+    flush_pending_bare_stop(pending_bare_stop, fragment, out);
+    out.push_str(fragment);
 }
 
 fn escape_vscode_snippet_text(text: &str) -> String {
@@ -782,6 +826,78 @@ snippets:
         let exit_defaults =
             plan_rich_snippet_expansion("a${0:end}b${0:tail}", "", false, OffsetEncoding::Scalar);
         assert_eq!(exit_defaults.text, "aendbtail");
+    }
+
+    #[test]
+    fn vscode_body_separates_bare_tabstops_from_adjacent_digits() {
+        let cases = [
+            ("$1${1:2} $2!", "${1}2 $2!", "2 !"),
+            ("$1$1${1:2026}", "${1}2026", "2026"),
+            ("$0${0:5}", "${0}5", "5"),
+            ("$1${1:}5", "${1}5", "5"),
+            ("$1$1${1:}5", "${1}5", "5"),
+            ("$1${1:}", "$1", ""),
+            ("$1$1", "$1", ""),
+            ("$1$2${1:9}", "$1${2}9", "9"),
+            ("${2:a}$1${2:9}", "${2:a}${1}9", "a9"),
+            ("$2x$1${2:9}", "$2x${1}9", "x9"),
+            ("$12${12:3}", "${12}3", "3"),
+            ("$10$10${10:99}", "${10}99", "99"),
+            ("$10${10:a}", "$10a", "a"),
+            ("${1:}5", "${1:}5", "5"),
+            ("$1${1:}$1${1:4}", "${1}4", "4"),
+            ("$12", "$12", ""),
+            ("$1$12", "$1$12", ""),
+            ("$1${1:a}", "$1a", "a"),
+            ("$1\\$5", "$1\\$5", "$5"),
+            ("$1\\\\${1:5}", "$1\\\\5", "\\5"),
+            ("$1${2:5}", "$1${2:5}", "5"),
+        ];
+
+        for (template, expected_body, expected_text) in cases {
+            assert_eq!(
+                to_vscode_snippet_body(template),
+                expected_body,
+                "vscode body for {template:?}"
+            );
+            let plan = plan_rich_snippet_expansion(template, "", false, OffsetEncoding::Scalar);
+            assert_single_visit_stops(&plan);
+            assert_eq!(plan.text, expected_text, "planned text for {template:?}");
+        }
+
+        let two_stops =
+            plan_rich_snippet_expansion("$1${1:2} $2!", "", false, OffsetEncoding::Scalar);
+        assert_eq!(
+            two_stops.stops,
+            vec![
+                PlannedStop {
+                    index: 1,
+                    location: 0,
+                    length: 0,
+                },
+                PlannedStop {
+                    index: 2,
+                    location: 2,
+                    length: 0,
+                },
+                PlannedStop {
+                    index: 0,
+                    location: 3,
+                    length: 0,
+                },
+            ]
+        );
+
+        let exit_zero = plan_rich_snippet_expansion("$0${0:5}", "", false, OffsetEncoding::Scalar);
+        assert_eq!(exit_zero.exit, 0);
+        assert_eq!(
+            exit_zero.stops,
+            vec![PlannedStop {
+                index: 0,
+                location: 0,
+                length: 0,
+            }]
+        );
     }
 
     #[test]

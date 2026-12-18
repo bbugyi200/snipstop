@@ -334,3 +334,38 @@ snippets:
     .unwrap();
     assert_eq!(empty, "{}\n");
 }
+
+#[test]
+fn vscode_export_separates_bare_tabstops_from_numeric_repeats() {
+    let temp = TempDir::new().unwrap();
+    let config_path = temp.path().join("snippets.yml");
+    fs::write(
+        &config_path,
+        r#"
+version: 1
+snippets:
+  num_pair: "$1${1:2} $2!"
+  num_year: "$1$1${1:2026}"
+  num_exit: "$0${0:5}"
+  num_cross: "$1$2${1:9}"
+  num_empty_default: "$1${1:}5"
+  num_multi_digit: "$12${12:3}"
+"#,
+    )
+    .unwrap();
+    let loaded = LoadedCatalog::load(&LoadOptions {
+        config_path: Some(config_path),
+        project_dir: None,
+        scope: None,
+        profile: None,
+    })
+    .unwrap();
+    let json = export_vscode(&loaded, &BTreeMap::new()).unwrap();
+    let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(parsed["num_pair"]["body"][0], "${1}2 $2!");
+    assert_eq!(parsed["num_year"]["body"][0], "${1}2026");
+    assert_eq!(parsed["num_exit"]["body"][0], "${0}5");
+    assert_eq!(parsed["num_cross"]["body"][0], "$1${2}9");
+    assert_eq!(parsed["num_empty_default"]["body"][0], "${1}5");
+    assert_eq!(parsed["num_multi_digit"]["body"][0], "${12}3");
+}
