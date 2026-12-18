@@ -110,10 +110,20 @@ fn every_session_trace_replays() {
                     state = next;
                     target
                 }
+                "exit" => {
+                    let (next, target) = advance(state);
+                    assert!(target.is_none(), "{context}: exit must not select a stop");
+                    state = next;
+                    target
+                }
                 "retreat" => {
                     let (next, target) = retreat(state);
                     state = next;
                     target
+                }
+                "cancel" => {
+                    state = SnippetSessionState::empty();
+                    None
                 }
                 "apply_edit" => {
                     let edit_start = step

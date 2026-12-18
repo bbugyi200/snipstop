@@ -489,6 +489,88 @@
           }
         }
       ]
+    },
+    {
+      "name": "zwj_utf16_edit_exit_and_cancel",
+      "steps": [
+        {
+          "action": "expand_rich",
+          "template": "👨‍👩‍👧‍👦 ${1:demo}!",
+          "encoding": "utf16",
+          "range_start": 0,
+          "range_end": 17,
+          "expect": {
+            "cursor": 12,
+            "active": true,
+            "index": 0,
+            "current_offset": 12,
+            "current_length": 4,
+            "stop_count": 2
+          }
+        },
+        {
+          "action": "apply_edit",
+          "edit_start": 12,
+          "edit_end": 16,
+          "inserted_len": 5,
+          "expect": {
+            "cursor": null,
+            "active": true,
+            "index": 0,
+            "current_offset": 12,
+            "current_length": 5,
+            "stop_count": 2
+          }
+        },
+        {
+          "action": "advance",
+          "expect": {
+            "cursor": 18,
+            "active": true,
+            "index": 1,
+            "current_offset": 18,
+            "current_length": 0,
+            "stop_count": 2
+          }
+        },
+        {
+          "action": "exit",
+          "expect": {
+            "cursor": null,
+            "active": false,
+            "index": 0,
+            "current_offset": null,
+            "current_length": null,
+            "stop_count": 0
+          }
+        },
+        {
+          "action": "expand_rich",
+          "template": "👨‍👩‍👧‍👦 ${1:demo}!",
+          "encoding": "utf16",
+          "range_start": 0,
+          "range_end": 17,
+          "expect": {
+            "cursor": 12,
+            "active": true,
+            "index": 0,
+            "current_offset": 12,
+            "current_length": 4,
+            "stop_count": 2
+          }
+        },
+        {
+          "action": "cancel",
+          "expect": {
+            "cursor": null,
+            "active": false,
+            "index": 0,
+            "current_offset": null,
+            "current_length": null,
+            "stop_count": 0
+          }
+        }
+      ]
     }
   ]
 }
