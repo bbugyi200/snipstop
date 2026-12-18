@@ -1,10 +1,25 @@
-use clap::{CommandFactory, Parser};
+mod app;
+mod cli;
+mod commands;
+mod docs;
+mod style;
 
-#[derive(Parser)]
-#[command(version, about)]
-struct Cli {}
+use clap::Parser;
 
-fn main() -> std::io::Result<()> {
-    Cli::parse();
-    Cli::command().print_help()
+use crate::cli::Cli;
+
+fn main() {
+    let cli = Cli::parse();
+    let json = cli.json;
+    match commands::run(cli) {
+        Ok(code) => {
+            if code != 0 {
+                std::process::exit(code);
+            }
+        }
+        Err(err) => {
+            err.emit(json);
+            std::process::exit(err.code);
+        }
+    }
 }

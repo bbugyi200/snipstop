@@ -231,6 +231,9 @@ impl Default for ConfigFile {
 impl ConfigFile {
     /// Parse a configuration document strictly as YAML 1.2.
     pub fn from_yaml_str(text: &str) -> Result<Self, ConfigError> {
+        if text.trim().is_empty() {
+            return Ok(Self::default());
+        }
         let options = serde_saphyr::options! {
             strict_booleans: true,
         };

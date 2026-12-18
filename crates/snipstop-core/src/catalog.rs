@@ -7,12 +7,13 @@
 //! to the explicit identity used by panel navigation.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::fmt;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::session::iter_tabstop_tokens;
-use crate::variables::extract_direct_variables;
+use crate::session::{iter_tabstop_tokens, plan_rich_snippet_expansion, OffsetEncoding};
+use crate::variables::{extract_direct_variables, substitute_snippet_variables};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ComposedSnippetCatalog {
@@ -141,6 +142,15 @@ pub enum MatchMode {
     Suffix,
 }
 
+impl fmt::Display for MatchMode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Word => write!(f, "word"),
+            Self::Suffix => write!(f, "suffix"),
+        }
+    }
+}
+
 /// A snippet belongs either to the shared catalog or to a named overlay.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -148,6 +158,22 @@ pub enum SnippetScope {
     #[default]
     Global,
     Named(String),
+}
+
+impl SnippetScope {
+    /// Human-readable scope name (`global` or the named overlay).
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Global => "global",
+            Self::Named(name) => name.as_str(),
+        }
+    }
+}
+
+impl fmt::Display for SnippetScope {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
 }
 
 /// An authored snippet before composition.
@@ -1020,6 +1046,38 @@ fn starts_snippet_reference(text: &str, index: usize) -> bool {
         .is_some_and(|ch| ch.is_whitespace() || matches!(ch, '(' | '[' | '{' | '"' | '\''))
 }
 
+/// Apply positional arguments to `$1`, `$2`, … tabstops in a template.
+pub fn apply_snippet_args(template: &str, args: &[String]) -> String {
+    apply_positional_args(template, args)
+}
+
+/// Expand `#[trigger]` / `#[trigger(args)]` calls in document text.
+///
+/// Unknown calls are left unchanged. Each replacement applies positional
+/// arguments, substitutes `variables`, and strips remaining tabstops.
+pub fn expand_document_calls(
+    text: &str,
+    catalog: &ComposedCatalog,
+    variables: &BTreeMap<String, String>,
+) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut cursor = 0usize;
+    for raw in iter_raw_snippet_calls(text) {
+        out.push_str(&text[cursor..raw.start]);
+        if let Some(template) = catalog.templates.get(&raw.name) {
+            let filled = apply_positional_args(template, &raw.positional_args);
+            let substituted = substitute_snippet_variables(&filled, variables);
+            let plan = plan_rich_snippet_expansion(&substituted, "", false, OffsetEncoding::Scalar);
+            out.push_str(&plan.text);
+        } else {
+            out.push_str(&text[raw.start..raw.end]);
+        }
+        cursor = raw.end;
+    }
+    out.push_str(&text[cursor..]);
+    out
+}
+
 fn apply_positional_args(fragment: &str, positional_args: &[String]) -> String {
     if positional_args.is_empty() {
         return fragment.to_string();
@@ -1137,6 +1195,32 @@ mod tests {
             start,
             end: start + call.len(),
         }
+    }
+
+    #[test]
+    fn expands_document_calls_applies_args_and_leaves_unknown() {
+        let composed = compose_catalog(
+            [
+                SnippetDefinition {
+                    trigger: "fe".into(),
+                    template: "for example".into(),
+                    scope: SnippetScope::Global,
+                    match_mode: MatchMode::Word,
+                    capitalize: None,
+                },
+                SnippetDefinition {
+                    trigger: "greet".into(),
+                    template: "hello $1".into(),
+                    scope: SnippetScope::Global,
+                    match_mode: MatchMode::Word,
+                    capitalize: None,
+                },
+            ],
+            true,
+        );
+        let text = "A #[fe] and #[greet(world)] and #[missing].";
+        let out = expand_document_calls(text, &composed, &BTreeMap::new());
+        assert_eq!(out, "A for example and hello world and #[missing].");
     }
 
     #[test]
