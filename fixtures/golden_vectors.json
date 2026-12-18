@@ -15,9 +15,21 @@
       "encoding": "scalar",
       "text": "x y!",
       "stops": [
-        { "index": 1, "location": 1, "length": 0 },
-        { "index": 2, "location": 3, "length": 0 },
-        { "index": 0, "location": 4, "length": 0 }
+        {
+          "index": 1,
+          "location": 1,
+          "length": 0
+        },
+        {
+          "index": 2,
+          "location": 3,
+          "length": 0
+        },
+        {
+          "index": 0,
+          "location": 4,
+          "length": 0
+        }
       ],
       "exit": 4
     },
@@ -27,9 +39,21 @@
       "encoding": "scalar",
       "text": "xhello a}b ",
       "stops": [
-        { "index": 1, "location": 1, "length": 5 },
-        { "index": 2, "location": 7, "length": 3 },
-        { "index": 0, "location": 11, "length": 0 }
+        {
+          "index": 1,
+          "location": 1,
+          "length": 5
+        },
+        {
+          "index": 2,
+          "location": 7,
+          "length": 3
+        },
+        {
+          "index": 0,
+          "location": 11,
+          "length": 0
+        }
       ],
       "exit": 11
     },
@@ -38,7 +62,13 @@
       "template": "$1",
       "encoding": "scalar",
       "text": "",
-      "stops": [{ "index": 1, "location": 0, "length": 0 }],
+      "stops": [
+        {
+          "index": 1,
+          "location": 0,
+          "length": 0
+        }
+      ],
       "exit": 0
     },
     {
@@ -47,8 +77,16 @@
       "encoding": "scalar",
       "text": "xy",
       "stops": [
-        { "index": 1, "location": 0, "length": 0 },
-        { "index": 0, "location": 1, "length": 0 }
+        {
+          "index": 1,
+          "location": 0,
+          "length": 0
+        },
+        {
+          "index": 0,
+          "location": 1,
+          "length": 0
+        }
       ],
       "exit": 1
     },
@@ -58,9 +96,21 @@
       "encoding": "scalar",
       "text": "🧭  → .",
       "stops": [
-        { "index": 1, "location": 2, "length": 0 },
-        { "index": 2, "location": 5, "length": 0 },
-        { "index": 0, "location": 6, "length": 0 }
+        {
+          "index": 1,
+          "location": 2,
+          "length": 0
+        },
+        {
+          "index": 2,
+          "location": 5,
+          "length": 0
+        },
+        {
+          "index": 0,
+          "location": 6,
+          "length": 0
+        }
       ],
       "exit": 6
     },
@@ -70,9 +120,21 @@
       "encoding": "utf16",
       "text": "🧭  → .",
       "stops": [
-        { "index": 1, "location": 3, "length": 0 },
-        { "index": 2, "location": 6, "length": 0 },
-        { "index": 0, "location": 7, "length": 0 }
+        {
+          "index": 1,
+          "location": 3,
+          "length": 0
+        },
+        {
+          "index": 2,
+          "location": 6,
+          "length": 0
+        },
+        {
+          "index": 0,
+          "location": 7,
+          "length": 0
+        }
       ],
       "exit": 7
     },
@@ -82,19 +144,149 @@
       "encoding": "utf8",
       "text": "🧭  → .",
       "stops": [
-        { "index": 1, "location": 5, "length": 0 },
-        { "index": 2, "location": 10, "length": 0 },
-        { "index": 0, "location": 11, "length": 0 }
+        {
+          "index": 1,
+          "location": 5,
+          "length": 0
+        },
+        {
+          "index": 2,
+          "location": 10,
+          "length": 0
+        },
+        {
+          "index": 0,
+          "location": 11,
+          "length": 0
+        }
       ],
       "exit": 11
+    },
+    {
+      "name": "out_of_order_stops_utf16",
+      "template": "$2 / $1",
+      "encoding": "utf16",
+      "text": " / ",
+      "stops": [
+        {
+          "index": 1,
+          "location": 3,
+          "length": 0
+        },
+        {
+          "index": 2,
+          "location": 0,
+          "length": 0
+        },
+        {
+          "index": 0,
+          "location": 3,
+          "length": 0
+        }
+      ],
+      "exit": 3
+    },
+    {
+      "name": "coalesced_default_exit_utf16",
+      "template": "hello ${1:world}",
+      "encoding": "utf16",
+      "text": "hello world",
+      "stops": [
+        {
+          "index": 1,
+          "location": 6,
+          "length": 5
+        }
+      ],
+      "exit": 11
+    },
+    {
+      "name": "zwj_scalar_offsets",
+      "template": "👩‍💻 $1 → $2.",
+      "encoding": "scalar",
+      "text": "👩‍💻  → .",
+      "stops": [
+        {
+          "index": 1,
+          "location": 4,
+          "length": 0
+        },
+        {
+          "index": 2,
+          "location": 7,
+          "length": 0
+        },
+        {
+          "index": 0,
+          "location": 8,
+          "length": 0
+        }
+      ],
+      "exit": 8
+    },
+    {
+      "name": "zwj_utf16_offsets",
+      "template": "👩‍💻 $1 → $2.",
+      "encoding": "utf16",
+      "text": "👩‍💻  → .",
+      "stops": [
+        {
+          "index": 1,
+          "location": 6,
+          "length": 0
+        },
+        {
+          "index": 2,
+          "location": 9,
+          "length": 0
+        },
+        {
+          "index": 0,
+          "location": 10,
+          "length": 0
+        }
+      ],
+      "exit": 10
+    },
+    {
+      "name": "zwj_utf8_offsets",
+      "template": "👩‍💻 $1 → $2.",
+      "encoding": "utf8",
+      "text": "👩‍💻  → .",
+      "stops": [
+        {
+          "index": 1,
+          "location": 12,
+          "length": 0
+        },
+        {
+          "index": 2,
+          "location": 17,
+          "length": 0
+        },
+        {
+          "index": 0,
+          "location": 18,
+          "length": 0
+        }
+      ],
+      "exit": 18
     }
   ],
   "catalog": [
     {
       "name": "literal_double_underscore_reference",
       "definitions": [
-        { "trigger": "a__b", "template": "literal", "scope": "global" },
-        { "trigger": "outer", "template": "#[a__b]", "scope": "global" }
+        {
+          "trigger": "a__b",
+          "template": "literal",
+          "scope": "global"
+        },
+        {
+          "trigger": "outer",
+          "template": "#[a__b]",
+          "scope": "global"
+        }
       ],
       "capitalize_aliases": false,
       "expected_template": "literal$0",
@@ -103,24 +295,200 @@
     {
       "name": "suffix_scope_and_variable_diagnostics",
       "definitions": [
-        { "trigger": "--", "template": "—", "scope": "global", "match_mode": "suffix" },
-        { "trigger": "global", "template": "#[capture] #{project}", "scope": "global" },
-        { "trigger": "capture", "template": "#{project}", "scope": { "named": "capture" } }
+        {
+          "trigger": "--",
+          "template": "—",
+          "scope": "global",
+          "match_mode": "suffix"
+        },
+        {
+          "trigger": "global",
+          "template": "#[capture] #{project}",
+          "scope": "global"
+        },
+        {
+          "trigger": "capture",
+          "template": "#{project}",
+          "scope": {
+            "named": "capture"
+          }
+        }
       ],
       "capitalize_aliases": false,
       "suffix_valid": true,
-      "required_vars": ["project"],
-      "expected_diagnostics": ["scope_violation", "unguarded_variable"]
+      "required_vars": [
+        "project"
+      ],
+      "expected_diagnostics": [
+        "scope_violation",
+        "unguarded_variable"
+      ]
     },
     {
       "name": "default_placeholder_call_and_positional_argument",
       "definitions": [
-        { "trigger": "target", "template": "${1:value}$0", "scope": "global" },
-        { "trigger": "outer", "template": "#[target:given]", "scope": "global" }
+        {
+          "trigger": "target",
+          "template": "${1:value}$0",
+          "scope": "global"
+        },
+        {
+          "trigger": "outer",
+          "template": "#[target:given]",
+          "scope": "global"
+        }
       ],
       "capitalize_aliases": false,
       "expected_template": "given$0",
       "expected_diagnostics": []
+    }
+  ],
+  "session_traces": [
+    {
+      "name": "nested_push_sticky_edit_retreat_advance_utf16",
+      "steps": [
+        {
+          "action": "expand_rich",
+          "template": "🧭 ${1:outer} ${2:end}",
+          "encoding": "utf16",
+          "range_start": 0,
+          "range_end": 12,
+          "expect": {
+            "cursor": 3,
+            "active": true,
+            "index": 0,
+            "current_offset": 3,
+            "current_length": 5,
+            "stop_count": 2
+          }
+        },
+        {
+          "action": "expand_rich",
+          "template": "x${1:inner}",
+          "encoding": "utf16",
+          "range_start": 3,
+          "range_end": 8,
+          "expect": {
+            "cursor": 4,
+            "active": true,
+            "index": 1,
+            "current_offset": 4,
+            "current_length": 5,
+            "stop_count": 3
+          }
+        },
+        {
+          "action": "apply_edit",
+          "edit_start": 6,
+          "edit_end": 6,
+          "inserted_len": 2,
+          "expect": {
+            "cursor": null,
+            "active": true,
+            "index": 1,
+            "current_offset": 4,
+            "current_length": 7,
+            "stop_count": 3
+          }
+        },
+        {
+          "action": "retreat",
+          "expect": {
+            "cursor": 3,
+            "active": true,
+            "index": 0,
+            "current_offset": 3,
+            "current_length": 7,
+            "stop_count": 3
+          }
+        },
+        {
+          "action": "advance",
+          "expect": {
+            "cursor": 4,
+            "active": true,
+            "index": 1,
+            "current_offset": 4,
+            "current_length": 7,
+            "stop_count": 3
+          }
+        },
+        {
+          "action": "advance",
+          "expect": {
+            "cursor": 11,
+            "active": true,
+            "index": 2,
+            "current_offset": 11,
+            "current_length": 3,
+            "stop_count": 3
+          }
+        },
+        {
+          "action": "advance",
+          "expect": {
+            "cursor": null,
+            "active": false,
+            "index": 0,
+            "current_offset": null,
+            "current_length": null,
+            "stop_count": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "out_of_order_reaches_exit_utf16",
+      "steps": [
+        {
+          "action": "expand_rich",
+          "template": "$2 / $1",
+          "encoding": "utf16",
+          "range_start": 10,
+          "range_end": 13,
+          "expect": {
+            "cursor": 13,
+            "active": true,
+            "index": 0,
+            "current_offset": 13,
+            "current_length": 0,
+            "stop_count": 3
+          }
+        },
+        {
+          "action": "advance",
+          "expect": {
+            "cursor": 10,
+            "active": true,
+            "index": 1,
+            "current_offset": 10,
+            "current_length": 0,
+            "stop_count": 3
+          }
+        },
+        {
+          "action": "advance",
+          "expect": {
+            "cursor": 13,
+            "active": true,
+            "index": 2,
+            "current_offset": 13,
+            "current_length": 0,
+            "stop_count": 3
+          }
+        },
+        {
+          "action": "advance",
+          "expect": {
+            "cursor": null,
+            "active": false,
+            "index": 0,
+            "current_offset": null,
+            "current_length": null,
+            "stop_count": 0
+          }
+        }
+      ]
     }
   ]
 }

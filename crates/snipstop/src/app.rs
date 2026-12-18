@@ -228,6 +228,61 @@ pub fn resolve_trigger(loaded: &LoadedCatalog, query: &str) -> Result<String, Cl
     }
 }
 
+pub fn resolve_expand_trigger(
+    loaded: &LoadedCatalog,
+    query: &str,
+) -> Result<(String, String), CliError> {
+    let result = lookup_trigger(query, &loaded.composed);
+    match result.kind {
+        LookupKind::Exact => {
+            let canonical = result.trigger.ok_or_else(|| {
+                CliError::new(
+                    EXIT_USAGE,
+                    "not_found",
+                    format!("trigger {query:?} not found"),
+                )
+            })?;
+            Ok((canonical.clone(), canonical))
+        }
+        LookupKind::Alias => {
+            let canonical = result.trigger.ok_or_else(|| {
+                CliError::new(
+                    EXIT_USAGE,
+                    "not_found",
+                    format!("trigger {query:?} not found"),
+                )
+            })?;
+            Ok((canonical, query.to_string()))
+        }
+        LookupKind::Prefix => {
+            let canonical = result.trigger.ok_or_else(|| {
+                CliError::new(
+                    EXIT_USAGE,
+                    "not_found",
+                    format!("trigger {query:?} not found"),
+                )
+            })?;
+            let matched = result.candidates.first().cloned().unwrap_or_default();
+            Ok((canonical, matched))
+        }
+        LookupKind::Ambiguous => Err(CliError::new(
+            EXIT_USAGE,
+            "ambiguous",
+            format!(
+                "ambiguous trigger {query:?}: {}",
+                result.candidates.join(", ")
+            ),
+        )
+        .with_suggestions(result.candidates)),
+        LookupKind::NotFound => Err(CliError::new(
+            EXIT_USAGE,
+            "not_found",
+            format!("trigger {query:?} not found"),
+        )
+        .with_suggestions(result.suggestions)),
+    }
+}
+
 pub fn apply_plan(
     app: &App,
     plan: &MutationPlan,

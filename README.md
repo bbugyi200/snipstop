@@ -62,8 +62,8 @@ Exit codes: `0` ok, `1` check/validation/refused-delete failure,
 - [CLI reference](docs/cli-reference.md) (generated; do not edit by hand)
 - [Integrations](docs/integrations.md)
 - [Wire contract](docs/wire-contract.md)
-- [Config schema](../schemas/snippets.schema.json)
-- [Golden vectors](../fixtures/golden_vectors.json)
+- [Config schema](schemas/snippets.schema.json)
+- [Golden vectors](fixtures/golden_vectors.json)
 
 ## Development
 

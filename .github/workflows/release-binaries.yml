@@ -55,12 +55,16 @@ jobs:
         include:
           - os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
+            native: true
           - os: ubuntu-22.04
             target: aarch64-unknown-linux-gnu
+            native: false
           - os: macos-latest
             target: aarch64-apple-darwin
+            native: true
           - os: macos-latest
             target: x86_64-apple-darwin
+            native: false
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     permissions:
@@ -74,25 +78,40 @@ jobs:
       - name: Cache Rust
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
+      - name: Generate shell completions
+        run: |
+          set -euo pipefail
+          cargo build --locked -q -p snipstop
+          bin="./target/debug/snipstop"
+          mkdir -p completions
+          "$bin" completions bash > completions/snipstop.bash
+          "$bin" completions zsh > completions/_snipstop
+          "$bin" completions fish > completions/snipstop.fish
+          "$bin" completions elvish > completions/snipstop.elv
+          "$bin" completions powershell > completions/_snipstop.ps1
+
       - name: Build and upload binaries
         uses: taiki-e/upload-rust-binary-action@f0d45ae91ee7b8ee928de7a9d04d893a08bcbec6 # v1.30.2
         with:
           bin: snipstop
           target: ${{ matrix.target }}
+          locked: true
+          ref: refs/tags/${{ needs.resolve-tag.outputs.tag }}
           tar: unix
           zip: windows
           checksum: sha256
+          include: LICENSE-MIT,LICENSE-APACHE,README.md,completions/snipstop.bash,completions/_snipstop,completions/snipstop.fish,completions/snipstop.elv,completions/_snipstop.ps1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ needs.resolve-tag.outputs.tag }}
 
-      - name: Smoke-test snipstop --version
+      - name: Smoke-test the built release binary
+        if: matrix.native
         env:
           EXPECTED_TAG: ${{ needs.resolve-tag.outputs.tag }}
+          TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
-          cargo run --locked -q -p snipstop -- --version | tee version.out
-          test "$(cat version.out)" = "snipstop ${EXPECTED_TAG#v}"
+          test "$(./target/"$TARGET"/release/snipstop --version)" = "snipstop ${EXPECTED_TAG#v}"
 
   homebrew:
     name: homebrew tap
@@ -102,13 +121,99 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Skip without a tap token
+      - name: Update Homebrew formula
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAG: ${{ needs.resolve-tag.outputs.tag }}
         run: |
+          set -euo pipefail
           if [ -z "${HOMEBREW_TAP_TOKEN:-}" ]; then
             echo "HOMEBREW_TAP_TOKEN is unset; skipping the Homebrew tap formula update."
             echo "Configure bbugyi200/homebrew-tap and HOMEBREW_TAP_TOKEN to enable it."
             exit 0
           fi
-          echo "Tap update runs only after HOMEBREW_TAP_TOKEN is configured."
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          mkdir -p "$work/checksums"
+          cd "$work/checksums"
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" --pattern '*.sha256' --clobber
+          sha_for() {
+            local target="$1"
+            local file
+            file="$(ls ./*"$target"*.sha256 2>/dev/null | head -n 1)"
+            if [ -z "$file" ]; then
+              echo "missing checksum asset for $target" >&2
+              exit 1
+            fi
+            awk '{print $1}' "$file"
+          }
+          asset_for() {
+            local target="$1"
+            local file
+            file="$(ls ./*"$target"*.sha256 2>/dev/null | head -n 1)"
+            basename "$file" .sha256
+          }
+          linux_x86_sha="$(sha_for x86_64-unknown-linux-gnu)"
+          linux_arm_sha="$(sha_for aarch64-unknown-linux-gnu)"
+          mac_arm_sha="$(sha_for aarch64-apple-darwin)"
+          mac_x86_sha="$(sha_for x86_64-apple-darwin)"
+          linux_x86_asset="$(asset_for x86_64-unknown-linux-gnu)"
+          linux_arm_asset="$(asset_for aarch64-unknown-linux-gnu)"
+          mac_arm_asset="$(asset_for aarch64-apple-darwin)"
+          mac_x86_asset="$(asset_for x86_64-apple-darwin)"
+          version="${TAG#v}"
+          base_url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          git clone "https://x-access-token:$HOMEBREW_TAP_TOKEN@github.com/bbugyi200/homebrew-tap.git" "$work/tap"
+          mkdir -p "$work/tap/Formula"
+          cat > "$work/tap/Formula/snipstop.rb" <<RUBY
+          class Snipstop < Formula
+            desc "One composable snippet engine for the terminal, Neovim, and Bob Mac Capture"
+            homepage "https://github.com/bbugyi200/snipstop"
+            version "$version"
+            license "MIT OR Apache-2.0"
+
+            on_macos do
+              on_arm do
+                url "$base_url/$mac_arm_asset"
+                sha256 "$mac_arm_sha"
+              end
+              on_intel do
+                url "$base_url/$mac_x86_asset"
+                sha256 "$mac_x86_sha"
+              end
+            end
+
+            on_linux do
+              on_intel do
+                url "$base_url/$linux_x86_asset"
+                sha256 "$linux_x86_sha"
+              end
+              on_arm do
+                url "$base_url/$linux_arm_asset"
+                sha256 "$linux_arm_sha"
+              end
+            end
+
+            def install
+              bin.install "snipstop"
+              bash_completion.install "completions/snipstop.bash" => "snipstop"
+              zsh_completion.install "completions/_snipstop" => "_snipstop"
+              fish_completion.install "completions/snipstop.fish" => "snipstop.fish"
+              pkgshare.install "completions/snipstop.elv"
+              pkgshare.install "completions/_snipstop.ps1"
+            end
+
+            test do
+              assert_match version.to_s, shell_output("#{bin}/snipstop --version")
+            end
+          end
+          RUBY
+          cd "$work/tap"
+          git add Formula/snipstop.rb
+          if git diff --cached --quiet; then
+            echo "Homebrew formula already up to date for $TAG."
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="github-actions[bot]@users.noreply.github.com" commit -m "snipstop $TAG"
+          git push origin main

@@ -26,8 +26,8 @@ use snipstop_core::yaml_edit::{
 
 use crate::app::{
     apply_plan, copy_to_clipboard, origin_label, parse_csv_list, parse_match, parse_scope,
-    parse_vars, read_body_arg, read_editor_buffer, resolve_trigger, App, CliError, EXIT_OK,
-    EXIT_USAGE, EXIT_VALIDATION,
+    parse_vars, read_body_arg, read_editor_buffer, resolve_expand_trigger, resolve_trigger, App,
+    CliError, EXIT_OK, EXIT_USAGE, EXIT_VALIDATION,
 };
 use crate::cli::{
     AddArgs, CheckArgs, Cli, Commands, CompletionsArgs, EditArgs, ExpandArgs, ExportArgs,
@@ -344,11 +344,12 @@ fn show(app: &App, args: ShowArgs) -> Result<i32, CliError> {
 
 fn expand(app: &App, args: ExpandArgs) -> Result<i32, CliError> {
     let loaded = app.load(args.scope.clone(), None)?;
-    let canonical = resolve_trigger(&loaded, &args.trigger)?;
+    let (canonical, matched_spelling) = resolve_expand_trigger(&loaded, &args.trigger)?;
     let template = loaded
         .composed
         .templates
-        .get(&canonical)
+        .get(&matched_spelling)
+        .or_else(|| loaded.composed.templates.get(&canonical))
         .cloned()
         .ok_or_else(|| {
             CliError::new(
@@ -1014,6 +1015,7 @@ fn doctor(app: &App) -> Result<i32, CliError> {
                         Ok(loaded) => {
                             let (errors, warnings) =
                                 partition_diagnostics(&loaded.all_diagnostics, false);
+                            ok &= errors.is_empty();
                             checks.push(json!({
                                 "name": "diagnostics",
                                 "ok": errors.is_empty(),

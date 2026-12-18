@@ -1,10 +1,13 @@
 # Wire contract
 
 The Capture JSON export is the versioned wire format between `snipstop`
-and Bob Mac Capture. It is `schema_version: 1`, UTF-16 indexed, and
-content-addressed by a revision digest.
+and Bob Mac Capture. It is `schema_version: 1` and content-addressed by
+a revision digest. Offsets are encoded per the requested `--offsets`
+value.
 
 ## Document shape
+
+`--offsets utf16` (the default for Capture) emits only the UTF-16 pair:
 
 ```json
 {
@@ -19,13 +22,9 @@ content-addressed by a revision digest.
       "match": "word",
       "text": "for example",
       "stops_utf16": [],
-      "stops_utf8": [],
-      "stops_scalar": [],
       "exit_utf16": 11,
-      "exit_utf8": 11,
-      "exit_scalar": 11,
       "direct_tab": true,
-      "description": ""
+      "description": null
     }
   ]
 }
@@ -36,21 +35,29 @@ content-addressed by a revision digest.
 - `revision` is `sha256:<hex>` over the resolved catalog bytes.
 - `tab_mode` echoes `settings.capture.tab_mode`.
 - `entries` is sorted by trigger for deterministic diffs.
+- Each entry emits only the field pair matching `--offsets`:
+  `stops_utf16` + `exit_utf16` for `--offsets utf16`,
+  `stops_utf8` + `exit_utf8` for `--offsets utf8`,
+  `stops_scalar` + `exit_scalar` for `--offsets scalar`.
+- Each stop is a `PlannedStop` object:
+  `{ "index": 1, "location": 3, "length": 0 }`.
+- `description` is nullable (`string | null`); omitted values serialize
+  as `null`.
 
 ## Offset guarantees
 
-Every entry carries stop and exit offsets in all three encodings. The
-requested `--offsets` value selects which pair is primary, but all three
-are emitted. UTF-16 offsets are scalar-verified against supplementary
-planes and ZWJ sequences:
+UTF-16 offsets are scalar-verified against supplementary planes and ZWJ
+sequences:
 
-- `0 <= stop <= text.encode_utf16().count()` for every stop.
+- `0 <= stop.location` for every stop.
+- `stop.location + stop.length <= text.encode_utf16().count()`.
 - `0 <= exit <= text.encode_utf16().count()`.
 - Continuation-line indentation updates all three encodings identically.
 
 `fixtures/golden_vectors.json` pins the encodings, including the
 compass/arrow vector that distinguishes scalar `[2, 5, 6]`, UTF-16
-`[3, 6, 7]`, and UTF-8 offsets.
+`[3, 6, 7]`, and UTF-8 offsets, the ZWJ vector (`👩‍💻 $1 → $2.`), and
+`session_traces` replay vectors.
 
 ## `direct_tab` fallback rules
 

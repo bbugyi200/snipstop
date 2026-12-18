@@ -267,7 +267,7 @@ macros:
   prose_only:
     snippet: true
     content: "hello prose"
-  prs/compare:
+  diff/compare:
     snippet: compare
     input:
       left: a
@@ -454,4 +454,44 @@ fn list_search_body_and_scope_profile_flags() {
         .any(|e| e["trigger"] == "bd"));
     let capture = harness.json(&["--json", "check", "--profile", "capture"]);
     assert_eq!(capture["ok"], true);
+}
+
+#[test]
+fn expand_alias_preserves_capitalization() {
+    let harness = Harness::new();
+    harness.init();
+    let output = harness.run_ok(&["expand", "Fe"]);
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(text, "For example");
+    assert!(!text.ends_with('\n'));
+
+    let aliased = harness.json(&["--json", "expand", "Fe"]);
+    assert_eq!(aliased["ok"], true);
+    assert_eq!(aliased["trigger"], "fe");
+    assert_eq!(aliased["query"], "Fe");
+    assert_eq!(aliased["text"], "For example");
+}
+
+#[test]
+fn doctor_fails_on_catalog_validation_errors() {
+    let harness = Harness::new();
+    harness.init();
+    fs::write(
+        harness.config_path(),
+        "version: 1\nsnippets:\n  cyclea: \"#[cycleb]\"\n  cycleb: \"#[cyclea]\"\n",
+    )
+    .unwrap();
+
+    let output = harness.run(&["doctor"]);
+    assert_eq!(output.status.code(), Some(1), "{}", format_output(&output));
+
+    let json_output = harness.cmd().args(["--json", "doctor"]).output().unwrap();
+    assert_eq!(
+        json_output.status.code(),
+        Some(1),
+        "{}",
+        format_output(&json_output)
+    );
+    let payload: Value = serde_json::from_slice(&json_output.stdout).unwrap();
+    assert_eq!(payload["ok"], false);
 }

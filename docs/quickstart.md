@@ -35,7 +35,7 @@ digest: pass `--expected-digest SHA` and a mismatch exits `3`.
 snipstop expand greet -- "Ada"
 snipstop expand deploy -- staging east
 snipstop render <<<"ship #[deploy(staging, east)] today"
-snipstop expand greet -- "Ada" --var TEAM=core
+snipstop expand greet --var TEAM=core -- "Ada"
 ```
 
 `expand` prints raw text with no trailing newline. `--var KEY=VAL`

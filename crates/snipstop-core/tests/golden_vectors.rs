@@ -12,6 +12,8 @@ struct Vectors {
     schema_version: u32,
     expansion: Vec<ExpansionVector>,
     catalog: Vec<serde_json::Value>,
+    #[serde(default)]
+    session_traces: Vec<SessionTrace>,
 }
 
 #[derive(Deserialize)]
@@ -22,6 +24,42 @@ struct ExpansionVector {
     text: String,
     stops: Vec<PlannedStop>,
     exit: usize,
+}
+
+#[derive(Deserialize)]
+struct SessionTrace {
+    name: String,
+    steps: Vec<TraceStep>,
+}
+
+#[derive(Deserialize)]
+struct TraceStep {
+    action: String,
+    #[serde(default)]
+    template: Option<String>,
+    #[serde(default)]
+    encoding: Option<OffsetEncoding>,
+    #[serde(default)]
+    range_start: Option<usize>,
+    #[serde(default)]
+    range_end: Option<usize>,
+    #[serde(default)]
+    edit_start: Option<usize>,
+    #[serde(default)]
+    edit_end: Option<usize>,
+    #[serde(default)]
+    inserted_len: Option<usize>,
+    expect: TraceExpect,
+}
+
+#[derive(Deserialize)]
+struct TraceExpect {
+    cursor: Option<usize>,
+    active: bool,
+    index: usize,
+    current_offset: Option<usize>,
+    current_length: Option<usize>,
+    stop_count: usize,
 }
 
 #[test]
@@ -35,6 +73,108 @@ fn every_expansion_vector_matches_the_wire_contract() {
         assert_eq!(actual.stops, vector.stops, "{}", vector.name);
         assert_eq!(actual.exit, vector.exit, "{}", vector.name);
         assert_eq!(actual.encoding, vector.encoding, "{}", vector.name);
+    }
+}
+
+#[test]
+fn every_session_trace_replays() {
+    let vectors: Vectors =
+        serde_json::from_str(include_str!("../../../fixtures/golden_vectors.json")).unwrap();
+    assert!(
+        vectors.session_traces.len() >= 2,
+        "expected at least two session traces"
+    );
+    for trace in vectors.session_traces {
+        let mut state = SnippetSessionState::empty();
+        for (step_index, step) in trace.steps.iter().enumerate() {
+            let context = format!("{} step {step_index} ({})", trace.name, step.action);
+            let cursor = match step.action.as_str() {
+                "expand_rich" => {
+                    let template = step
+                        .template
+                        .as_ref()
+                        .unwrap_or_else(|| panic!("{context}: expand_rich requires template"));
+                    let encoding = step.encoding.unwrap_or(OffsetEncoding::Utf16);
+                    let plan = plan_rich_snippet_expansion(template, "", false, encoding);
+                    let range_start = step
+                        .range_start
+                        .unwrap_or_else(|| panic!("{context}: expand_rich requires range_start"));
+                    let range_end = step
+                        .range_end
+                        .unwrap_or_else(|| panic!("{context}: expand_rich requires range_end"));
+                    state = expand_rich(state, range_start, range_end, &plan);
+                    state.stops.get(state.index).map(|stop| stop.offset)
+                }
+                "advance" => {
+                    let (next, target) = advance(state);
+                    state = next;
+                    target
+                }
+                "retreat" => {
+                    let (next, target) = retreat(state);
+                    state = next;
+                    target
+                }
+                "apply_edit" => {
+                    let edit_start = step
+                        .edit_start
+                        .unwrap_or_else(|| panic!("{context}: apply_edit requires edit_start"));
+                    let edit_end = step
+                        .edit_end
+                        .unwrap_or_else(|| panic!("{context}: apply_edit requires edit_end"));
+                    let inserted_len = step
+                        .inserted_len
+                        .unwrap_or_else(|| panic!("{context}: apply_edit requires inserted_len"));
+                    state = apply_edit(state, edit_start, edit_end, inserted_len);
+                    None
+                }
+                other => panic!("{context}: unknown action {other}"),
+            };
+            assert_eq!(cursor, step.expect.cursor, "{context}: cursor");
+            assert_eq!(state.is_active(), step.expect.active, "{context}: active");
+            assert_eq!(
+                state.stops.len(),
+                step.expect.stop_count,
+                "{context}: stop count"
+            );
+            if step.expect.active {
+                assert_eq!(state.index, step.expect.index, "{context}: index");
+                let current = state
+                    .stops
+                    .get(state.index)
+                    .unwrap_or_else(|| panic!("{context}: expected a current stop"));
+                assert_eq!(
+                    Some(current.offset),
+                    step.expect.current_offset,
+                    "{context}: current offset"
+                );
+                assert_eq!(
+                    Some(current.length),
+                    step.expect.current_length,
+                    "{context}: current length"
+                );
+            } else {
+                assert_eq!(
+                    state,
+                    SnippetSessionState::empty(),
+                    "{context}: final empty"
+                );
+                assert_eq!(
+                    step.expect.current_offset, None,
+                    "{context}: current offset"
+                );
+                assert_eq!(
+                    step.expect.current_length, None,
+                    "{context}: current length"
+                );
+            }
+        }
+        assert_eq!(
+            state,
+            SnippetSessionState::empty(),
+            "{}: trace must end empty",
+            trace.name
+        );
     }
 }
 

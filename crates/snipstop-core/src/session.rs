@@ -123,9 +123,12 @@ pub fn plan_rich_snippet_expansion(
     }
 
     let scalar_exit = explicit_exit.unwrap_or_else(|| text.chars().count());
-    let last_stop_ends_at_exit = stops.values().any(|(location, length)| {
-        location + length == scalar_exit && scalar_exit == text.chars().count()
-    });
+    let last_stop_ends_at_exit = stops
+        .values()
+        .next_back()
+        .is_some_and(|(location, length)| {
+            location + length == scalar_exit && scalar_exit == text.chars().count()
+        });
     let mut planned = stops
         .into_iter()
         .map(|(index, (location, length))| PlannedStop {
@@ -1513,5 +1516,131 @@ mod session_tests {
             .map(String::as_str)
             .collect();
         assert_eq!(keys, expected_order);
+    }
+}
+
+#[cfg(test)]
+mod rich_coalescing_tests {
+    use super::*;
+
+    #[test]
+    fn out_of_order_stops_keep_explicit_exit() {
+        let plan = plan_rich_snippet_expansion("$2 / $1", "", false, OffsetEncoding::Utf16);
+        assert_eq!(plan.text, " / ");
+        assert_eq!(
+            plan.stops,
+            vec![
+                PlannedStop {
+                    index: 1,
+                    location: 3,
+                    length: 0
+                },
+                PlannedStop {
+                    index: 2,
+                    location: 0,
+                    length: 0
+                },
+                PlannedStop {
+                    index: 0,
+                    location: 3,
+                    length: 0
+                },
+            ]
+        );
+        assert_eq!(plan.exit, 3);
+
+        let state = expand_rich(SnippetSessionState::empty(), 0, 3, &plan);
+        assert_eq!(state.stops[state.index].offset, 3);
+        let (state, target) = advance(state);
+        assert_eq!(target, Some(0));
+        let (state, target) = advance(state);
+        assert_eq!(target, Some(3));
+        let (state, target) = advance(state);
+        assert_eq!(target, None);
+        assert_eq!(state, SnippetSessionState::empty());
+    }
+
+    #[test]
+    fn final_numbered_stop_at_end_coalesces_exit() {
+        let bare = plan_rich_snippet_expansion("$1", "", false, OffsetEncoding::Utf16);
+        assert_eq!(bare.text, "");
+        assert_eq!(
+            bare.stops,
+            vec![PlannedStop {
+                index: 1,
+                location: 0,
+                length: 0
+            }]
+        );
+        assert_eq!(bare.exit, 0);
+
+        let defaulted =
+            plan_rich_snippet_expansion("hello ${1:world}", "", false, OffsetEncoding::Utf16);
+        assert_eq!(defaulted.text, "hello world");
+        assert_eq!(
+            defaulted.stops,
+            vec![PlannedStop {
+                index: 1,
+                location: 6,
+                length: 5
+            }]
+        );
+        assert_eq!(defaulted.exit, 11);
+    }
+
+    #[test]
+    fn explicit_exit_before_end_is_preserved() {
+        let trailing = plan_rich_snippet_expansion("$1x$0y", "", false, OffsetEncoding::Utf16);
+        assert_eq!(trailing.text, "xy");
+        assert_eq!(
+            trailing.stops,
+            vec![
+                PlannedStop {
+                    index: 1,
+                    location: 0,
+                    length: 0
+                },
+                PlannedStop {
+                    index: 0,
+                    location: 1,
+                    length: 0
+                },
+            ]
+        );
+        assert_eq!(trailing.exit, 1);
+
+        let defaulted = plan_rich_snippet_expansion("${1:a}$0b", "", false, OffsetEncoding::Utf16);
+        assert_eq!(defaulted.text, "ab");
+        assert_eq!(
+            defaulted.stops,
+            vec![
+                PlannedStop {
+                    index: 1,
+                    location: 0,
+                    length: 1
+                },
+                PlannedStop {
+                    index: 0,
+                    location: 1,
+                    length: 0
+                },
+            ]
+        );
+        assert_eq!(defaulted.exit, 1);
+    }
+
+    #[test]
+    fn lone_explicit_exit_emits_zero_stop() {
+        let plan = plan_rich_snippet_expansion("$0", "", false, OffsetEncoding::Utf16);
+        assert_eq!(plan.text, "");
+        assert_eq!(
+            plan.stops,
+            vec![PlannedStop {
+                index: 0,
+                location: 0,
+                length: 0
+            }]
+        );
+        assert_eq!(plan.exit, 0);
     }
 }

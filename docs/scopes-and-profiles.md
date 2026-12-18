@@ -55,8 +55,10 @@ every omitted entry and its reason:
   triggers; `allowlist` restricts it to suffix and allowlisted entries;
   `off` disables direct Tab (finder card only).
 
-`check --profile capture` exits nonzero when filtering diagnostics exist
-and names the omitted entries.
+`check --profile capture` prints the Capture profile inclusion/omission
+report (naming each omitted entry and reason) and exits `0` when the
+filtered catalog has no validation errors (exiting `1` only on catalog
+validation errors).
 
 ## Project overlays: `--project-dir`
 

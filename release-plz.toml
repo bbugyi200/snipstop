@@ -8,7 +8,7 @@
 semver_check = false
 dependencies_update = false
 publish_timeout = "30m"
-release_commits = "^(feat|fix|perf|revert)(\\(.+\\))?!?:"
+release_commits = "^(feat|fix|perf|revert)(\\(.+\\))?!:|^[a-z]+(\\(.+\\))?!:"
 git_tag_name = "v{{ version }}"
 git_release_name = "v{{ version }}"
 git_release_enable = true

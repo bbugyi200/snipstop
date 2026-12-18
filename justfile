@@ -40,19 +40,26 @@ docs-check:
     fi
     python3 - <<'PY'
     import pathlib, re, sys
-    root = pathlib.Path("docs")
-    files = {p.name for p in root.glob("*.md")}
-    pattern = re.compile(r"\]\(([^)#:]+\.md)(#[^)]*)?\)")
+    repo_root = pathlib.Path(".").resolve()
+    pages = [pathlib.Path("README.md"), *sorted(pathlib.Path("docs").glob("*.md"))]
+    pattern = re.compile(r"\]\(([^)\s#]+)(#[^)]*)?\)")
     failures = []
-    for path in sorted(root.glob("*.md")):
+    for path in pages:
         text = path.read_text()
         for match in pattern.finditer(text):
             target = match.group(1)
-            if target.startswith("http"):
+            if not target or target.startswith("#"):
                 continue
-            name = pathlib.Path(target).name
-            if name not in files:
-                failures.append(f"{path.name}: missing link target {target}")
+            if target.startswith(("http://", "https://", "mailto:", "/")) or "://" in target:
+                continue
+            resolved = (path.parent / target).resolve()
+            try:
+                resolved.relative_to(repo_root)
+            except ValueError:
+                failures.append(f"{path}: link target {target} escapes the repo root")
+                continue
+            if not resolved.exists():
+                failures.append(f"{path}: missing link target {target}")
     if failures:
         print("\n".join(failures), file=sys.stderr)
         sys.exit(1)
