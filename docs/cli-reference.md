@@ -1,0 +1,446 @@
+# CLI reference
+
+Generated from the `snipstop` clap command tree. Do not edit by hand.
+
+## Exit codes
+
+| Code | Meaning |
+| ---- | ------- |
+| `0` | Success |
+| `1` | Check, validation, or refused-delete failure |
+| `2` | Usage, not-found, I/O, or parse error |
+| `3` | Concurrent-write SHA-256 digest conflict |
+
+## `snipstop`
+
+Compose and expand text snippets from the terminal
+
+```
+Usage: snipstop [OPTIONS] [COMMAND]
+```
+
+| Argument | Description |
+| -------- | ----------- |
+| `-c, --config <PATH>` | Path to snippets.yml (overrides $SNIPSTOP_CONFIG and XDG) |
+| `--project-dir <ROOT>` | Opt-in project overlay root containing .snipstop.yml |
+| `--no-color` | Disable ANSI color even on a TTY |
+| `--json` | Emit machine-readable JSON |
+
+### `snipstop add`
+
+Add or overwrite a snippet
+
+```
+Usage: snipstop add [OPTIONS] <TRIGGER> [BODY]
+```
+
+| Argument | Description |
+| -------- | ----------- |
+| `trigger` |  |
+| `body` | Snippet body; '-' reads stdin |
+| `--scope <SCOPE>` |  |
+| `--match <MATCH_MODE>` |  |
+| `--no-capitalize` |  |
+| `--description <DESCRIPTION>` |  |
+| `--force` |  |
+| `--dry-run` |  |
+| `--expected-digest <SHA>` |  |
+| `-c, --config <PATH>` | Path to snippets.yml (overrides $SNIPSTOP_CONFIG and XDG) |
+| `--project-dir <ROOT>` | Opt-in project overlay root containing .snipstop.yml |
+| `--no-color` | Disable ANSI color even on a TTY |
+| `--json` | Emit machine-readable JSON |
+
+### `snipstop check`
+
+Validate the catalog
+
+```
+Usage: snipstop check [OPTIONS]
+```
+
+| Argument | Description |
+| -------- | ----------- |
+| `-s, --scope <SCOPE>` |  |
+| `-p, --profile <PROFILE>` |  |
+| `--strict` | Treat every diagnostic (including missing_target) as a failure |
+| `-c, --config <PATH>` | Path to snippets.yml (overrides $SNIPSTOP_CONFIG and XDG) |
+| `--project-dir <ROOT>` | Opt-in project overlay root containing .snipstop.yml |
+| `--no-color` | Disable ANSI color even on a TTY |
+| `--json` | Emit machine-readable JSON |
+
+### `snipstop completions`
+
+Generate shell completions
+
+```
+Usage: snipstop completions [OPTIONS] <SHELL>
+```
+
+| Argument | Description |
+| -------- | ----------- |
+| `shell` |  |
+| `-c, --config <PATH>` | Path to snippets.yml (overrides $SNIPSTOP_CONFIG and XDG) |
+| `--project-dir <ROOT>` | Opt-in project overlay root containing .snipstop.yml |
+| `--no-color` | Disable ANSI color even on a TTY |
+| `--json` | Emit machine-readable JSON |
+
+### `snipstop doctor`
+
+Diagnose config, schema, and host integration
+
+```
+Usage: snipstop doctor [OPTIONS]
+```
+
+| Argument | Description |
+| -------- | ----------- |
+| `-c, --config <PATH>` | Path to snippets.yml (overrides $SNIPSTOP_CONFIG and XDG) |
+| `--project-dir <ROOT>` | Opt-in project overlay root containing .snipstop.yml |
+| `--no-color` | Disable ANSI color even on a TTY |
+| `--json` | Emit machine-readable JSON |
+
+### `snipstop edit`
+
+Edit a snippet body in $VISUAL or $EDITOR
+
+```
+Usage: snipstop edit [OPTIONS] <TRIGGER>
+```
+
+| Argument | Description |
+| -------- | ----------- |
+| `trigger` |  |
+| `--scope <SCOPE>` |  |
+| `--dry-run` |  |
+| `-c, --config <PATH>` | Path to snippets.yml (overrides $SNIPSTOP_CONFIG and XDG) |
+| `--project-dir <ROOT>` | Opt-in project overlay root containing .snipstop.yml |
+| `--no-color` | Disable ANSI color even on a TTY |
+| `--json` | Emit machine-readable JSON |
+
+### `snipstop expand`
+
+Expand a trigger to stdout (no trailing newline)
+
+```
+Usage: snipstop expand [OPTIONS] <TRIGGER> [ARGS]...
+```
+
+| Argument | Description |
+| -------- | ----------- |
+| `trigger` |  |
+| `args` | Positional arguments applied to $1, $2, … |
+| `-s, --scope <SCOPE>` |  |
+| `--var <KEY=VAL>` | Substitute #{KEY} with VAL |
+| `--copy` | Copy expanded text to the clipboard |
+| `-c, --config <PATH>` | Path to snippets.yml (overrides $SNIPSTOP_CONFIG and XDG) |
+| `--project-dir <ROOT>` | Opt-in project overlay root containing .snipstop.yml |
+| `--no-color` | Disable ANSI color even on a TTY |
+| `--json` | Emit machine-readable JSON |
+
+### `snipstop export`
+
+Export Capture JSON, VS Code snippets, or Markdown
+
+```
+Usage: snipstop export [OPTIONS]
+```
+
+| Argument | Description |
+| -------- | ----------- |
+| `--format <FORMAT>` |  |
+| `-s, --scope <SCOPE>` |  |
+| `-p, --profile <PROFILE>` |  |
+| `--offsets <OFFSETS>` |  |
+| `-o, --output <PATH>` |  |
+| `-c, --config <PATH>` | Path to snippets.yml (overrides $SNIPSTOP_CONFIG and XDG) |
+| `--project-dir <ROOT>` | Opt-in project overlay root containing .snipstop.yml |
+| `--no-color` | Disable ANSI color even on a TTY |
+| `--json` | Emit machine-readable JSON |
+
+### `snipstop graph`
+
+Print the snippet call graph
+
+```
+Usage: snipstop graph [OPTIONS] [TRIGGER]
+```
+
+| Argument | Description |
+| -------- | ----------- |
+| `trigger` |  |
+| `-s, --scope <SCOPE>` |  |
+| `--format <FORMAT>` |  |
+| `-c, --config <PATH>` | Path to snippets.yml (overrides $SNIPSTOP_CONFIG and XDG) |
+| `--project-dir <ROOT>` | Opt-in project overlay root containing .snipstop.yml |
+| `--no-color` | Disable ANSI color even on a TTY |
+| `--json` | Emit machine-readable JSON |
+
+### `snipstop help`
+
+Print this message or the help of the given subcommand(s)
+
+```
+Usage: snipstop help [COMMAND]
+```
+
+#### `snipstop help add`
+
+Add or overwrite a snippet
+
+```
+Usage: snipstop help add
+```
+
+#### `snipstop help check`
+
+Validate the catalog
+
+```
+Usage: snipstop help check
+```
+
+#### `snipstop help completions`
+
+Generate shell completions
+
+```
+Usage: snipstop help completions
+```
+
+#### `snipstop help doctor`
+
+Diagnose config, schema, and host integration
+
+```
+Usage: snipstop help doctor
+```
+
+#### `snipstop help edit`
+
+Edit a snippet body in $VISUAL or $EDITOR
+
+```
+Usage: snipstop help edit
+```
+
+#### `snipstop help expand`
+
+Expand a trigger to stdout (no trailing newline)
+
+```
+Usage: snipstop help expand
+```
+
+#### `snipstop help export`
+
+Export Capture JSON, VS Code snippets, or Markdown
+
+```
+Usage: snipstop help export
+```
+
+#### `snipstop help graph`
+
+Print the snippet call graph
+
+```
+Usage: snipstop help graph
+```
+
+#### `snipstop help help`
+
+Print this message or the help of the given subcommand(s)
+
+```
+Usage: snipstop help help
+```
+
+#### `snipstop help init`
+
+Write a synthetic starter catalog
+
+```
+Usage: snipstop help init
+```
+
+#### `snipstop help list`
+
+List snippets, optionally filtered by query
+
+```
+Usage: snipstop help list
+```
+
+#### `snipstop help migrate`
+
+Migrate a legacy sase.yml catalog
+
+```
+Usage: snipstop help migrate
+```
+
+#### `snipstop help mv`
+
+Rename a trigger or move it across scopes
+
+```
+Usage: snipstop help mv
+```
+
+#### `snipstop help render`
+
+Expand inline #[trigger] / #[trigger(args)] calls
+
+```
+Usage: snipstop help render
+```
+
+#### `snipstop help rm`
+
+Remove a snippet
+
+```
+Usage: snipstop help rm
+```
+
+#### `snipstop help show`
+
+Show one snippet's raw, composed, and graph metadata
+
+```
+Usage: snipstop help show
+```
+
+### `snipstop init`
+
+Write a synthetic starter catalog
+
+```
+Usage: snipstop init [OPTIONS]
+```
+
+| Argument | Description |
+| -------- | ----------- |
+| `--force` |  |
+| `--path <PATH>` |  |
+| `-c, --config <PATH>` | Path to snippets.yml (overrides $SNIPSTOP_CONFIG and XDG) |
+| `--project-dir <ROOT>` | Opt-in project overlay root containing .snipstop.yml |
+| `--no-color` | Disable ANSI color even on a TTY |
+| `--json` | Emit machine-readable JSON |
+
+### `snipstop list`
+
+List snippets, optionally filtered by query
+
+```
+Usage: snipstop list [OPTIONS] [QUERY]
+```
+
+| Argument | Description |
+| -------- | ----------- |
+| `query` | Substring matched against triggers (and aliases) |
+| `-s, --scope <SCOPE>` | Named scope overlay to include |
+| `-p, --profile <PROFILE>` | Host profile filter |
+| `-d, --search-body` | Also match QUERY against snippet bodies |
+| `--aliases` | Include generated initial-capital aliases |
+| `-c, --config <PATH>` | Path to snippets.yml (overrides $SNIPSTOP_CONFIG and XDG) |
+| `--project-dir <ROOT>` | Opt-in project overlay root containing .snipstop.yml |
+| `--no-color` | Disable ANSI color even on a TTY |
+| `--json` | Emit machine-readable JSON |
+
+### `snipstop migrate`
+
+Migrate a legacy sase.yml catalog
+
+```
+Usage: snipstop migrate [OPTIONS] --from-sase <PATH>
+```
+
+| Argument | Description |
+| -------- | ----------- |
+| `--from-sase <PATH>` | Path to a legacy sase.yml file |
+| `--sase <TRIGGERS>` | Comma-separated triggers forced into scopes.sase |
+| `--global <TRIGGERS>` | Comma-separated triggers forced into global snippets |
+| `--add-em-dash` | Inject the `--` → `—` suffix trigger |
+| `--include-zero-input-macros <INCLUDE_ZERO_INPUT_MACROS>` | Promote zero-input macros with snippet: (default true) |
+| `-o, --output <PATH>` |  |
+| `--dry-run` |  |
+| `-c, --config <PATH>` | Path to snippets.yml (overrides $SNIPSTOP_CONFIG and XDG) |
+| `--project-dir <ROOT>` | Opt-in project overlay root containing .snipstop.yml |
+| `--no-color` | Disable ANSI color even on a TTY |
+| `--json` | Emit machine-readable JSON |
+
+### `snipstop mv`
+
+Rename a trigger or move it across scopes
+
+```
+Usage: snipstop mv [OPTIONS] <OLD> <NEW>
+```
+
+| Argument | Description |
+| -------- | ----------- |
+| `old` |  |
+| `new` |  |
+| `--from-scope <FROM_SCOPE>` |  |
+| `--to-scope <TO_SCOPE>` |  |
+| `--dry-run` |  |
+| `-c, --config <PATH>` | Path to snippets.yml (overrides $SNIPSTOP_CONFIG and XDG) |
+| `--project-dir <ROOT>` | Opt-in project overlay root containing .snipstop.yml |
+| `--no-color` | Disable ANSI color even on a TTY |
+| `--json` | Emit machine-readable JSON |
+
+### `snipstop render`
+
+Expand inline #[trigger] / #[trigger(args)] calls
+
+```
+Usage: snipstop render [OPTIONS] [FILES]...
+```
+
+| Argument | Description |
+| -------- | ----------- |
+| `files` | Files to expand (stdin when omitted) |
+| `-s, --scope <SCOPE>` |  |
+| `--var <KEY=VAL>` |  |
+| `-c, --config <PATH>` | Path to snippets.yml (overrides $SNIPSTOP_CONFIG and XDG) |
+| `--project-dir <ROOT>` | Opt-in project overlay root containing .snipstop.yml |
+| `--no-color` | Disable ANSI color even on a TTY |
+| `--json` | Emit machine-readable JSON |
+
+### `snipstop rm`
+
+Remove a snippet
+
+```
+Usage: snipstop rm [OPTIONS] <TRIGGER>
+```
+
+| Argument | Description |
+| -------- | ----------- |
+| `trigger` |  |
+| `--scope <SCOPE>` |  |
+| `--force` |  |
+| `--dry-run` |  |
+| `-c, --config <PATH>` | Path to snippets.yml (overrides $SNIPSTOP_CONFIG and XDG) |
+| `--project-dir <ROOT>` | Opt-in project overlay root containing .snipstop.yml |
+| `--no-color` | Disable ANSI color even on a TTY |
+| `--json` | Emit machine-readable JSON |
+
+### `snipstop show`
+
+Show one snippet's raw, composed, and graph metadata
+
+```
+Usage: snipstop show [OPTIONS] <TRIGGER>
+```
+
+| Argument | Description |
+| -------- | ----------- |
+| `trigger` |  |
+| `-s, --scope <SCOPE>` |  |
+| `-c, --config <PATH>` | Path to snippets.yml (overrides $SNIPSTOP_CONFIG and XDG) |
+| `--project-dir <ROOT>` | Opt-in project overlay root containing .snipstop.yml |
+| `--no-color` | Disable ANSI color even on a TTY |
+| `--json` | Emit machine-readable JSON |
+

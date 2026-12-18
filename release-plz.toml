@@ -1,0 +1,43 @@
+# Release automation for bbugyi200/snipstop (`snipstop-core` + `snipstop`).
+#
+# Publishes both crates to crates.io via trusted publishing (OIDC, no static
+# token), tagging `v{{ version }}` on the CLI crate and
+# `snipstop-core-v{{ version }}` on the library crate.
+
+[workspace]
+semver_check = false
+dependencies_update = false
+publish_timeout = "30m"
+release_commits = "^(feat|fix|perf|revert)(\\(.+\\))?!?:"
+git_tag_name = "v{{ version }}"
+git_release_name = "v{{ version }}"
+git_release_enable = true
+
+[[package]]
+name = "snipstop"
+git_tag_name = "v{{ version }}"
+git_release_name = "v{{ version }}"
+git_release_enable = true
+
+[[package]]
+name = "snipstop-core"
+git_tag_name = "snipstop-core-v{{ version }}"
+git_release_name = "snipstop-core-v{{ version }}"
+git_release_enable = false
+
+[changelog]
+protect_breaking_commits = true
+commit_parsers = [
+    { message = "^[a-z]+(\\(.+\\))?!:", group = "Breaking" },
+    { message = "^feat", group = "Added" },
+    { message = "^fix", group = "Fixed" },
+    { message = "^perf", group = "Performance" },
+    { message = "^revert", group = "Reverted" },
+    { message = "^chore", skip = true },
+    { message = "^docs", skip = true },
+    { message = "^refactor", skip = true },
+    { message = "^test", skip = true },
+    { message = "^ci", skip = true },
+    { message = "^style", skip = true },
+    { message = "^build", skip = true },
+]
