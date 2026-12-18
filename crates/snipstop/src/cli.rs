@@ -217,6 +217,15 @@ pub struct ExportArgs {
     pub offsets: OffsetsArg,
     #[arg(short = 'o', long = "output", value_name = "PATH")]
     pub output: Option<PathBuf>,
+    /// Comma-separated language scopes emitted on VS Code `.code-snippets` entries
+    #[arg(long = "vscode-scope", value_name = "LANGS")]
+    pub vscode_scope: Option<String>,
+    /// Triggers omitted from VS Code export (comma-separated or repeatable)
+    #[arg(long = "exclude", value_name = "TRIGGERS")]
+    pub exclude: Vec<String>,
+    /// Include `match: suffix` triggers in VS Code export
+    #[arg(long = "include-suffix")]
+    pub include_suffix: bool,
 }
 
 #[derive(Args, Debug)]

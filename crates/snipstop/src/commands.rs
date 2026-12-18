@@ -15,7 +15,9 @@ use snipstop_core::config::{
     resolve_config_path, resolve_write_target, CaptureTabMode, ConfigFile, ConfigPathSource,
     SnippetDetails, SnippetSpec, CONFIG_SCHEMA_VERSION,
 };
-use snipstop_core::export::{export_json_pretty, export_markdown, export_vscode};
+use snipstop_core::export::{
+    export_json_pretty, export_markdown, export_vscode_with_options, VsCodeExportOptions,
+};
 use snipstop_core::migrate::{migrate_sase_file, MigrateOptions};
 use snipstop_core::session::{plan_rich_snippet_expansion, OffsetEncoding};
 use snipstop_core::variables::substitute_snippet_variables;
@@ -793,7 +795,14 @@ fn export(app: &App, args: ExportArgs) -> Result<i32, CliError> {
     let vars = BTreeMap::new();
     let text = match args.format {
         ExportFormat::Json => export_json_pretty(&loaded, args.offsets.into(), &vars)?,
-        ExportFormat::Vscode => export_vscode(&loaded, &vars)?,
+        ExportFormat::Vscode => {
+            let options = VsCodeExportOptions {
+                scope: args.vscode_scope.clone(),
+                exclude: parse_csv_list(&args.exclude).into_iter().collect(),
+                include_suffix: args.include_suffix,
+            };
+            export_vscode_with_options(&loaded, &vars, &options)?
+        }
         ExportFormat::Markdown => {
             let mut md = export_markdown(&loaded, &vars);
             if !md.ends_with('\n') {
@@ -804,12 +813,7 @@ fn export(app: &App, args: ExportArgs) -> Result<i32, CliError> {
     };
 
     if let Some(path) = &args.output {
-        if let Some(parent) = path.parent() {
-            if !parent.as_os_str().is_empty() {
-                fs::create_dir_all(parent)?;
-            }
-        }
-        fs::write(path, &text)?;
+        write_text_atomic(path, &text)?;
         if app.json {
             return app.emit_json(&json!({
                 "ok": true,

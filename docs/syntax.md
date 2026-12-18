@@ -31,7 +31,11 @@ done    -> finished $0
 
 - `$N` and `${N:default}` mark editable stops; `\$` is a literal dollar.
 - Inside `${N:…}`, escape `\\`, `\}`, and `\$`.
-- A repeated `$1` is visited once per expansion pass.
+- A repeated `$1` is visited once per expansion pass. `export --format
+  vscode` keeps the first `$N` / `${N:default}` as a VS Code tabstop
+  and writes later copies as escaped literal text (`demo` →
+  `${1:first} / ${1:second} / $1` exports as `${1:first} / second / `),
+  matching Snipstop's single-visit stop order.
 - `$0` is the exit stop. When no explicit `$0` precedes the end and the
   last numbered stop already ends at the exit, the trailing stop is
   coalesced away so Tab finishes cleanly with no dead keypress.

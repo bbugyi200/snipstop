@@ -152,6 +152,9 @@ Usage: snipstop export [OPTIONS]
 | `-p, --profile <PROFILE>` |  |
 | `--offsets <OFFSETS>` |  |
 | `-o, --output <PATH>` |  |
+| `--vscode-scope <LANGS>` | Comma-separated language scopes emitted on VS Code `.code-snippets` entries |
+| `--exclude <TRIGGERS>` | Triggers omitted from VS Code export (comma-separated or repeatable) |
+| `--include-suffix` | Include `match: suffix` triggers in VS Code export |
 | `-c, --config <PATH>` | Path to snippets.yml (overrides $SNIPSTOP_CONFIG and XDG) |
 | `--project-dir <ROOT>` | Opt-in project overlay root containing .snipstop.yml |
 | `--no-color` | Disable ANSI color even on a TTY |

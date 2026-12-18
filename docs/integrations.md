@@ -43,12 +43,26 @@ rules.
 ## Neovim LuaSnip and VS Code `.code-snippets`
 
 ```bash
-snipstop export --format vscode -o snippets.code-snippets
+snipstop export --format vscode \
+  --vscode-scope markdown,yaml \
+  --exclude greet \
+  --output snippets.code-snippets
 ```
 
 The VS Code exporter converts `$N` / `${N:default}`, escapes literal
 `$` as `\$`, and emits valid `.code-snippets` JSON ready for VS Code
-and Neovim `LuaSnip` (`from_vscode` loader).
+and Neovim `LuaSnip` (`from_vscode` / `load_standalone`). Each entry
+may carry a `scope` string from `--vscode-scope` (comma-separated
+tokens are trimmed; a blank value omits the field). `match: suffix`
+triggers such as `--` → `—` are omitted unless `--include-suffix` is
+set. `--exclude` drops a canonical trigger and its generated aliases,
+or drops individual alias prefixes when those spellings are listed
+alone. Repeated `$N` / `${N:default}` placeholders are single-visit:
+the first copy stays a tabstop and later copies become escaped literal
+text. An empty filtered catalog writes deterministic `{}` so a reload
+clears deleted triggers. `--output` writes through an atomic
+temp-file rename (parent directory created, sibling temp file, fsync,
+rename, parent fsync) for every export format.
 
 ## Shell completions
 

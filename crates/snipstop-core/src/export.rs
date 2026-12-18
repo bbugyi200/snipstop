@@ -1,6 +1,6 @@
 //! Exporters for Bob Mac Capture JSON (`schema_version: 1`), VS Code `.code-snippets`, and Markdown.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -158,12 +158,31 @@ pub struct VsCodeSnippet {
     pub body: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scope: Option<String>,
+}
+
+/// Filters and metadata applied when building a VS Code `.code-snippets` map.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct VsCodeExportOptions {
+    pub scope: Option<String>,
+    pub exclude: BTreeSet<String>,
+    pub include_suffix: bool,
 }
 
 /// Build the VS Code / LuaSnip `.code-snippets` map for a resolved catalog.
 pub fn export_vscode_map(
     loaded: &LoadedCatalog,
     variables: &BTreeMap<String, String>,
+) -> BTreeMap<String, VsCodeSnippet> {
+    export_vscode_map_with_options(loaded, variables, &VsCodeExportOptions::default())
+}
+
+/// Build the VS Code / LuaSnip `.code-snippets` map with scope, exclusion, and suffix filters.
+pub fn export_vscode_map_with_options(
+    loaded: &LoadedCatalog,
+    variables: &BTreeMap<String, String>,
+    options: &VsCodeExportOptions,
 ) -> BTreeMap<String, VsCodeSnippet> {
     let mut aliases_by_canonical = BTreeMap::<String, Vec<String>>::new();
     for (alias, canonical) in &loaded.composed.alias_provenance {
@@ -176,8 +195,15 @@ pub fn export_vscode_map(
         aliases.sort();
     }
 
+    let scope = normalize_vscode_scope(options.scope.as_deref());
     let mut snippets = BTreeMap::new();
-    for canonical in loaded.composed.definitions.keys() {
+    for (canonical, def) in &loaded.composed.definitions {
+        if def.match_mode == MatchMode::Suffix && !options.include_suffix {
+            continue;
+        }
+        if options.exclude.contains(canonical) {
+            continue;
+        }
         let Some(composed_template) = loaded.composed.templates.get(canonical) else {
             continue;
         };
@@ -188,6 +214,10 @@ pub fn export_vscode_map(
         let mut prefixes = vec![canonical.clone()];
         if let Some(aliases) = aliases_by_canonical.get(canonical) {
             prefixes.extend(aliases.iter().cloned());
+        }
+        prefixes.retain(|prefix| !options.exclude.contains(prefix));
+        if prefixes.is_empty() {
+            continue;
         }
 
         let description = loaded
@@ -200,6 +230,7 @@ pub fn export_vscode_map(
                 prefix: prefixes,
                 body: body_lines,
                 description,
+                scope: scope.clone(),
             },
         );
     }
@@ -211,17 +242,50 @@ pub fn export_vscode(
     loaded: &LoadedCatalog,
     variables: &BTreeMap<String, String>,
 ) -> Result<String, serde_json::Error> {
-    let map = export_vscode_map(loaded, variables);
+    export_vscode_with_options(loaded, variables, &VsCodeExportOptions::default())
+}
+
+/// Serialize `export_vscode_map_with_options` as pretty JSON with a trailing newline.
+///
+/// An empty filtered catalog serializes as deterministic `{}\n` so LuaSnip reloads
+/// clear deleted triggers.
+pub fn export_vscode_with_options(
+    loaded: &LoadedCatalog,
+    variables: &BTreeMap<String, String>,
+    options: &VsCodeExportOptions,
+) -> Result<String, serde_json::Error> {
+    let map = export_vscode_map_with_options(loaded, variables, options);
+    if map.is_empty() {
+        return Ok("{}\n".to_string());
+    }
     let mut out = serde_json::to_string_pretty(&map)?;
     out.push('\n');
     Ok(out)
 }
 
+fn normalize_vscode_scope(scope: Option<&str>) -> Option<String> {
+    let raw = scope?;
+    let tokens: Vec<&str> = raw
+        .split(',')
+        .map(str::trim)
+        .filter(|token| !token.is_empty())
+        .collect();
+    if tokens.is_empty() {
+        None
+    } else {
+        Some(tokens.join(","))
+    }
+}
+
 /// Convert a snipstop template into VS Code snippet body syntax, escaping literal `$` tokens.
+///
+/// Repeated placeholder indices are single-visit: the first `$N` / `${N:default}` stays a
+/// VS Code tabstop, and later copies become escaped literal text.
 pub fn to_vscode_snippet_body(template: &str) -> String {
     let bytes = template.as_bytes();
     let mut out = String::with_capacity(template.len());
     let mut cursor = 0usize;
+    let mut seen_stops = BTreeSet::new();
 
     while cursor < bytes.len() {
         if bytes[cursor] == b'\\' {
@@ -246,17 +310,18 @@ pub fn to_vscode_snippet_body(template: &str) -> String {
 
         if cursor < bytes.len() && bytes[cursor] == b'$' {
             if let Some((end, index, default)) = parse_vscode_placeholder(template, cursor) {
-                match default {
-                    Some(text) => {
-                        let escaped = text
-                            .replace('\\', "\\\\")
-                            .replace('}', "\\}")
-                            .replace('$', "\\$");
-                        out.push_str(&format!("${{{index}:{escaped}}}"));
+                if seen_stops.insert(index) {
+                    match default {
+                        Some(text) => {
+                            let escaped = escape_vscode_snippet_text(&text);
+                            out.push_str(&format!("${{{index}:{escaped}}}"));
+                        }
+                        None => {
+                            out.push_str(&format!("${index}"));
+                        }
                     }
-                    None => {
-                        out.push_str(&format!("${index}"));
-                    }
+                } else if let Some(text) = default {
+                    out.push_str(&escape_vscode_snippet_text(&text));
                 }
                 cursor = end;
                 continue;
@@ -275,6 +340,12 @@ pub fn to_vscode_snippet_body(template: &str) -> String {
     }
 
     out
+}
+
+fn escape_vscode_snippet_text(text: &str) -> String {
+    text.replace('\\', "\\\\")
+        .replace('$', "\\$")
+        .replace('}', "\\}")
 }
 
 fn parse_vscode_placeholder(text: &str, start: usize) -> Option<(usize, usize, Option<String>)> {
@@ -500,6 +571,22 @@ snippets:
         assert!(scalar.contains("\"exit_scalar\""));
     }
 
+    fn load_export_catalog(yaml: &str) -> LoadedCatalog {
+        let config = ConfigFile::from_yaml_str(yaml).unwrap();
+        LoadedCatalog::from_config(config, None, None, None).unwrap()
+    }
+
+    fn assert_single_visit_stops(plan: &RichExpansionPlan) {
+        let mut seen = BTreeSet::new();
+        for stop in &plan.stops {
+            assert!(
+                seen.insert(stop.index),
+                "planner recorded linked stop {}",
+                stop.index
+            );
+        }
+    }
+
     #[test]
     fn vscode_export_escapes_literal_dollars_and_preserves_placeholders() {
         let yaml = r#"
@@ -511,8 +598,7 @@ snippets:
     $2
     ```
 "#;
-        let config = ConfigFile::from_yaml_str(yaml).unwrap();
-        let loaded = LoadedCatalog::from_config(config, None, None, None).unwrap();
+        let loaded = load_export_catalog(yaml);
         let map = export_vscode_map(&loaded, &BTreeMap::new());
 
         assert_eq!(map["cost"].prefix, vec!["cost", "Cost"]);
@@ -521,6 +607,181 @@ snippets:
             vec!["Price is \\$5 for ${1:item\\}name} in \\$HOME$0"]
         );
         assert_eq!(map["cb"].body, vec!["```$1", "$2", "```"]);
+        assert_eq!(map["cost"].scope, None);
+    }
+
+    #[test]
+    fn vscode_scope_is_trimmed_and_omitted_when_blank() {
+        let loaded = load_export_catalog(
+            r#"
+version: 1
+snippets:
+  greet: "hello $1"
+"#,
+        );
+        let vars = BTreeMap::new();
+
+        let omitted = export_vscode_map_with_options(
+            &loaded,
+            &vars,
+            &VsCodeExportOptions {
+                scope: Some("  , , ".into()),
+                ..VsCodeExportOptions::default()
+            },
+        );
+        assert_eq!(omitted["greet"].scope, None);
+        let json_omitted = export_vscode_with_options(
+            &loaded,
+            &vars,
+            &VsCodeExportOptions {
+                scope: None,
+                ..VsCodeExportOptions::default()
+            },
+        )
+        .unwrap();
+        assert!(!json_omitted.contains("\"scope\""));
+
+        let trimmed = export_vscode_map_with_options(
+            &loaded,
+            &vars,
+            &VsCodeExportOptions {
+                scope: Some(" markdown, ,codecompanion, yaml ".into()),
+                ..VsCodeExportOptions::default()
+            },
+        );
+        assert_eq!(
+            trimmed["greet"].scope.as_deref(),
+            Some("markdown,codecompanion,yaml")
+        );
+        let json_scoped = export_vscode_with_options(
+            &loaded,
+            &vars,
+            &VsCodeExportOptions {
+                scope: Some("markdown,yaml".into()),
+                ..VsCodeExportOptions::default()
+            },
+        )
+        .unwrap();
+        assert!(json_scoped.contains("\"scope\": \"markdown,yaml\""));
+    }
+
+    #[test]
+    fn vscode_export_omits_suffix_matches_unless_opted_in() {
+        let loaded = load_export_catalog(
+            r#"
+version: 1
+snippets:
+  "--":
+    body: "—"
+    match: suffix
+    capitalize: false
+  greet: "hello $1"
+"#,
+        );
+        let vars = BTreeMap::new();
+        let default_map = export_vscode_map(&loaded, &vars);
+        assert!(default_map.contains_key("greet"));
+        assert!(!default_map.contains_key("--"));
+
+        let included = export_vscode_map_with_options(
+            &loaded,
+            &vars,
+            &VsCodeExportOptions {
+                include_suffix: true,
+                ..VsCodeExportOptions::default()
+            },
+        );
+        assert!(included.contains_key("--"));
+        assert_eq!(included["--"].body, vec!["—"]);
+    }
+
+    #[test]
+    fn vscode_export_exclude_drops_canonical_aliases_and_empty_catalog() {
+        let loaded = load_export_catalog(
+            r#"
+version: 1
+snippets:
+  greet: "hello $1"
+  demo: "demo $1"
+"#,
+        );
+        let vars = BTreeMap::new();
+
+        let drop_canonical = export_vscode_map_with_options(
+            &loaded,
+            &vars,
+            &VsCodeExportOptions {
+                exclude: BTreeSet::from(["greet".into()]),
+                ..VsCodeExportOptions::default()
+            },
+        );
+        assert!(!drop_canonical.contains_key("greet"));
+        assert!(drop_canonical.contains_key("demo"));
+
+        let drop_alias = export_vscode_map_with_options(
+            &loaded,
+            &vars,
+            &VsCodeExportOptions {
+                exclude: BTreeSet::from(["Greet".into()]),
+                ..VsCodeExportOptions::default()
+            },
+        );
+        assert_eq!(drop_alias["greet"].prefix, vec!["greet"]);
+
+        let empty = export_vscode_with_options(
+            &loaded,
+            &vars,
+            &VsCodeExportOptions {
+                exclude: BTreeSet::from(["greet".into(), "demo".into()]),
+                ..VsCodeExportOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(empty, "{}\n");
+    }
+
+    #[test]
+    fn vscode_body_normalizes_repeated_placeholders_to_single_visit() {
+        let cases = [
+            ("$1 / $1", "$1 / "),
+            ("${1:first} / ${1:second} / $1", "${1:first} / second / "),
+            ("$1 and ${1:$5\\}}", "$1 and \\$5\\}"),
+            ("a$0b$0c", "a$0bc"),
+            ("a${0:end}b${0:tail}", "a${0:end}btail"),
+        ];
+        for (template, expected_body) in cases {
+            assert_eq!(
+                to_vscode_snippet_body(template),
+                expected_body,
+                "vscode body for {template:?}"
+            );
+            let plan = plan_rich_snippet_expansion(template, "", false, OffsetEncoding::Scalar);
+            assert_single_visit_stops(&plan);
+        }
+
+        let repeated_default = plan_rich_snippet_expansion(
+            "${1:first} / ${1:second} / $1",
+            "",
+            false,
+            OffsetEncoding::Scalar,
+        );
+        assert_eq!(repeated_default.text, "first / second / ");
+        assert_eq!(repeated_default.stops[0].index, 1);
+        assert_eq!(repeated_default.stops[0].location, 0);
+        assert_eq!(repeated_default.stops[0].length, 5);
+
+        let escaped_repeat =
+            plan_rich_snippet_expansion("$1 and ${1:$5\\}}", "", false, OffsetEncoding::Scalar);
+        assert_eq!(escaped_repeat.text, " and $5}");
+
+        let exit_repeat = plan_rich_snippet_expansion("a$0b$0c", "", false, OffsetEncoding::Scalar);
+        assert_eq!(exit_repeat.text, "abc");
+        assert_eq!(exit_repeat.stops[0].index, 0);
+        assert_eq!(exit_repeat.stops[0].location, 1);
+
+        let exit_defaults =
+            plan_rich_snippet_expansion("a${0:end}b${0:tail}", "", false, OffsetEncoding::Scalar);
+        assert_eq!(exit_defaults.text, "aendbtail");
     }
 
     #[test]

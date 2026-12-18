@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
@@ -8,7 +8,9 @@ use snipstop_core::config::{
     config_json_schema_string, run_chezmoi_apply_with_bin, CaptureTabMode, ConfigFile, HostProfile,
     LoadOptions, LoadedCatalog, SnippetDetails, SnippetSpec,
 };
-use snipstop_core::export::{export_json, export_markdown, export_vscode};
+use snipstop_core::export::{
+    export_json, export_markdown, export_vscode, export_vscode_with_options, VsCodeExportOptions,
+};
 use snipstop_core::migrate::{migrate_sase_file, MigrateOptions};
 use snipstop_core::session::OffsetEncoding;
 use snipstop_core::yaml_edit::{
@@ -100,6 +102,17 @@ scopes:
 
     let vscode = export_vscode(&sase_loaded, &BTreeMap::new()).unwrap();
     assert!(vscode.contains("\"alpha team panel$0\""));
+    assert!(!vscode.contains("\"--\""));
+    let vscode_with_suffix = export_vscode_with_options(
+        &sase_loaded,
+        &BTreeMap::new(),
+        &VsCodeExportOptions {
+            include_suffix: true,
+            ..VsCodeExportOptions::default()
+        },
+    )
+    .unwrap();
+    assert!(vscode_with_suffix.contains("\"--\""));
     let md = export_markdown(&sase_loaded, &BTreeMap::new());
     assert!(md.contains("| `alpha` |"));
 
@@ -262,4 +275,62 @@ fn chezmoi_apply_runs_with_mock_binary_and_reports_nonzero_exit() {
     fs::set_permissions(&fail_bin, fs::Permissions::from_mode(0o755)).unwrap();
     let err = run_chezmoi_apply_with_bin(&fail_bin, &target).unwrap_err();
     assert!(err.to_string().contains("boom"));
+}
+
+#[test]
+fn vscode_export_options_roundtrip_from_loaded_catalog() {
+    let temp = TempDir::new().unwrap();
+    let config_path = temp.path().join("snippets.yml");
+    fs::write(
+        &config_path,
+        r#"
+version: 1
+snippets:
+  "--":
+    body: "—"
+    match: suffix
+    capitalize: false
+  demo: "${1:first} / ${1:second} / $1"
+  greet: "hello $1"
+"#,
+    )
+    .unwrap();
+    let loaded = LoadedCatalog::load(&LoadOptions {
+        config_path: Some(config_path),
+        project_dir: None,
+        scope: None,
+        profile: None,
+    })
+    .unwrap();
+    let vars = BTreeMap::new();
+
+    let default_json = export_vscode(&loaded, &vars).unwrap();
+    assert!(!default_json.contains("\"--\""));
+    assert!(default_json.contains("\"greet\""));
+    assert!(default_json.contains("${1:first} / second / "));
+    assert!(!default_json.contains("\"scope\""));
+
+    let scoped = export_vscode_with_options(
+        &loaded,
+        &vars,
+        &VsCodeExportOptions {
+            scope: Some(" markdown, ,yaml ".into()),
+            exclude: BTreeSet::from(["Greet".into()]),
+            include_suffix: false,
+        },
+    )
+    .unwrap();
+    assert!(scoped.contains("\"scope\": \"markdown,yaml\""));
+    assert!(scoped.contains("\"prefix\": [\n      \"greet\"\n    ]"));
+
+    let empty = export_vscode_with_options(
+        &loaded,
+        &vars,
+        &VsCodeExportOptions {
+            exclude: BTreeSet::from(["demo".into(), "greet".into()]),
+            ..VsCodeExportOptions::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(empty, "{}\n");
 }

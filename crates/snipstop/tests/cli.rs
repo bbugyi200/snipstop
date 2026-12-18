@@ -249,6 +249,91 @@ fn check_graph_export_doctor_completions() {
 }
 
 #[test]
+fn vscode_export_cli_scope_exclude_suffix_atomic_output_and_json_metadata() {
+    let harness = Harness::new();
+    fs::write(
+        harness.config_path(),
+        r#"
+version: 1
+snippets:
+  "--":
+    body: "—"
+    match: suffix
+    capitalize: false
+  demo: "${1:first} / ${1:second} / $1"
+  greet: "hello $1"
+"#,
+    )
+    .unwrap();
+
+    let out_dir = harness.home.path().join("nested").join("export");
+    let out_path = out_dir.join("snippets.code-snippets");
+    let out = out_path.to_str().unwrap();
+
+    let first = harness.json(&[
+        "--json",
+        "export",
+        "--format",
+        "vscode",
+        "--vscode-scope",
+        "markdown, yaml",
+        "--exclude",
+        "Greet",
+        "--output",
+        out,
+    ]);
+    assert_eq!(first["ok"], true);
+    assert_eq!(first["command"], "export");
+    assert_eq!(first["format"], "vscode");
+    assert_eq!(first["output"], out);
+    assert!(first["bytes"].as_u64().unwrap() > 0);
+
+    let body = fs::read_to_string(&out_path).unwrap();
+    let parsed: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(parsed["demo"]["scope"], "markdown,yaml");
+    assert_eq!(parsed["demo"]["body"][0], "${1:first} / second / ");
+    assert_eq!(parsed["greet"]["prefix"][0], "greet");
+    assert_eq!(parsed["greet"]["prefix"].as_array().unwrap().len(), 1);
+    assert!(parsed.get("--").is_none());
+
+    harness.run_ok(&[
+        "export",
+        "--format",
+        "vscode",
+        "--include-suffix",
+        "--exclude",
+        "demo,greet",
+        "--output",
+        out,
+    ]);
+    let with_suffix: Value = serde_json::from_str(&fs::read_to_string(&out_path).unwrap()).unwrap();
+    assert!(with_suffix.get("--").is_some());
+    assert!(with_suffix.get("demo").is_none());
+    assert!(with_suffix.get("greet").is_none());
+
+    harness.run_ok(&[
+        "export",
+        "--format",
+        "vscode",
+        "--exclude",
+        "demo",
+        "--exclude",
+        "greet",
+        "--output",
+        out,
+    ]);
+    let empty = fs::read_to_string(&out_path).unwrap();
+    assert_eq!(empty, "{}\n");
+
+    let entries: Vec<_> = fs::read_dir(&out_dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0], "snippets.code-snippets");
+}
+
+#[test]
 fn migrate_from_synthetic_sase_yaml() {
     let harness = Harness::new();
     let sase = harness.home.path().join("sase.yml");
