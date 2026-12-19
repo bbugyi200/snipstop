@@ -1,6 +1,9 @@
 # snipstop
 
-One composable snippet engine for the terminal, Neovim, and Bob Mac Capture.
+One composable snippet engine for the terminal,
+[Neovim](https://sase.sh/reference/integrations/editor/#language-server "sase-macro-lsp"),
+[Bob Mac Capture](https://bobs-org.github.io/reference/mac-capture/capture-panel/#snippets),
+and [SASE](https://sase.sh/reference/tui/snippets/#snippets-1).
 
 `snipstop` stores short text templates in a scoped YAML 1.2 catalog
 (`snippets.yml`), expands `#[call]` composition, `$1` tabstops, and `#{var}`
