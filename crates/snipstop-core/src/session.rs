@@ -692,10 +692,11 @@ pub struct SnippetSessionEventResult {
 /// current state and report the new state plus whatever the event
 /// resolved.
 ///
-/// `Expand` reports the offset the cursor now sits at (the new state's
-/// current stop) as a convenience for the caller, even though the pure
-/// [`expand`] transition itself has no notion of "cursor offset". `Plan`
-/// echoes `state` back unchanged, since planning is stateless.
+/// `Expand` reports the offset the cursor should move to (the newly selected
+/// stop) when the expanded plan introduced stops, and `None` when the plan
+/// had no stops so a contained static expansion leaves the caller's caret in
+/// place rather than moving back to an outer stop. `Plan` echoes `state` back
+/// unchanged, since planning is stateless.
 pub fn apply_session_event(
     state: SnippetSessionState,
     event: SnippetSessionEvent,
@@ -727,7 +728,11 @@ pub fn apply_session_event(
                 tabstop_offsets,
             };
             let state = expand(state, range_start, range_end, &plan);
-            let cursor_offset = state.stops.get(state.index).map(|stop| stop.offset);
+            let cursor_offset = if plan.tabstop_offsets.is_empty() {
+                None
+            } else {
+                state.stops.get(state.index).map(|stop| stop.offset)
+            };
             SnippetSessionEventResult {
                 state,
                 cursor_offset,
@@ -1421,7 +1426,7 @@ mod session_tests {
         // A plan with no stops that isn't contained in the active session
         // resets to empty, and the reported cursor offset follows: none.
         let cleared = apply_session_event(
-            expanded.state,
+            expanded.state.clone(),
             SnippetSessionEvent::Expand {
                 range_start: 50,
                 range_end: 55,
@@ -1430,6 +1435,21 @@ mod session_tests {
         );
         assert_eq!(cleared.cursor_offset, None);
         assert_eq!(cleared.state, SnippetSessionState::empty());
+
+        // A plan with no stops that IS contained in the active session
+        // preserves the enclosing state and leaves the caret in place.
+        let contained = apply_session_event(
+            expanded.state.clone(),
+            SnippetSessionEvent::Expand {
+                range_start: 14,
+                range_end: 17,
+                tabstop_offsets: vec![],
+            },
+        );
+        assert_eq!(contained.cursor_offset, None);
+        assert_eq!(contained.state, expanded.state);
+        let advanced = apply_session_event(contained.state, SnippetSessionEvent::Advance);
+        assert_eq!(advanced.cursor_offset, Some(18));
     }
 
     #[test]

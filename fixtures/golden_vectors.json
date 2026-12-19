@@ -571,6 +571,63 @@
           }
         }
       ]
+    },
+    {
+      "name": "contained_stopless_expand_keeps_caret_and_outer_default",
+      "steps": [
+        {
+          "action": "expand_rich",
+          "template": "hi ${1:outer} ${2:end}",
+          "encoding": "utf16",
+          "range_start": 0,
+          "range_end": 12,
+          "expect": {
+            "cursor": 3,
+            "active": true,
+            "index": 0,
+            "current_offset": 3,
+            "current_length": 5,
+            "stop_count": 2
+          }
+        },
+        {
+          "action": "expand_rich",
+          "template": "static",
+          "encoding": "utf16",
+          "range_start": 9,
+          "range_end": 11,
+          "expect": {
+            "cursor": null,
+            "active": true,
+            "index": 0,
+            "current_offset": 3,
+            "current_length": 5,
+            "stop_count": 2
+          }
+        },
+        {
+          "action": "advance",
+          "expect": {
+            "cursor": 9,
+            "active": true,
+            "index": 1,
+            "current_offset": 9,
+            "current_length": 3,
+            "stop_count": 2
+          }
+        },
+        {
+          "action": "exit",
+          "expect": {
+            "cursor": null,
+            "active": false,
+            "index": 0,
+            "current_offset": null,
+            "current_length": null,
+            "stop_count": 0
+          }
+        }
+      ]
     }
   ]
 }

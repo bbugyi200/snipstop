@@ -103,7 +103,11 @@ fn every_session_trace_replays() {
                         .range_end
                         .unwrap_or_else(|| panic!("{context}: expand_rich requires range_end"));
                     state = expand_rich(state, range_start, range_end, &plan);
-                    state.stops.get(state.index).map(|stop| stop.offset)
+                    if plan.stops.is_empty() {
+                        None
+                    } else {
+                        state.stops.get(state.index).map(|stop| stop.offset)
+                    }
                 }
                 "advance" => {
                     let (next, target) = advance(state);
