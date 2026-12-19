@@ -82,6 +82,31 @@ snipstop completions elvish
 snipstop completions powershell
 ```
 
+Package installs (Homebrew and distro packages) register a Zsh autoload
+file, so Tab completion works after `compinit` with no extra setup.
+
+For a binary-only install (`cargo install`, `~/.cargo/bin/snipstop`),
+source the generated script after completion initialization:
+
+```zsh
+# ~/.zshrc, after `compinit`
+if (( $+commands[snipstop] && ! $+_comps[snipstop] )); then
+  source <(command snipstop completions zsh 2>/dev/null)
+fi
+```
+
+The `$+_comps[snipstop]` guard skips regeneration when a package or
+user handler is already bound.
+
+Verify in a fresh shell:
+
+```zsh
+zsh -f
+autoload -Uz compinit && compinit
+source <(command snipstop completions zsh)
+# Then type: snipstop <Tab>
+```
+
 ## Terminal styling contract
 
 Human output uses editorial hairline tables with semantic highlighting
