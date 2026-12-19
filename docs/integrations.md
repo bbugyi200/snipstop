@@ -40,6 +40,10 @@ macOS host stays pure Swift with no Rust FFI. See
 [Wire contract](wire-contract.md) for field guarantees and fallback
 rules.
 
+For why Capture consumes an out-of-process warm snapshot instead of
+C-ABI linkage, see the
+[shared engine and transport split study](https://github.com/bbugyi200/dev--research/blob/main/202612/snipstop_shared_snippet_engine/snipstop_public_design.md#shared-engine-and-transport-split).
+
 ## Neovim LuaSnip and VS Code `.code-snippets`
 
 ```bash
@@ -63,6 +67,10 @@ text. An empty filtered catalog writes deterministic `{}` so a reload
 clears deleted triggers. `--output` writes through an atomic
 temp-file rename (parent directory created, sibling temp file, fsync,
 rename, parent fsync) for every export format.
+
+For design background on single-visit placeholders, scope metadata, and
+atomic reloads, see the
+[VS Code export study](https://github.com/bbugyi200/dev--research/blob/main/202612/snipstop_shared_snippet_engine/snipstop_public_design.md#vs-code-export-for-luasnip).
 
 ## Shell completions
 

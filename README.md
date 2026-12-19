@@ -64,6 +64,7 @@ Exit codes: `0` ok, `1` check/validation/refused-delete failure,
 - [Wire contract](docs/wire-contract.md)
 - [Config schema](schemas/snippets.schema.json)
 - [Golden vectors](fixtures/golden_vectors.json)
+- Public background: the [Snipstop collection in the research index](https://github.com/bbugyi200/dev--research/blob/main/202612/public_repositories.md#bbugyi200snipstop) and the [shared snippet engine design study](https://github.com/bbugyi200/dev--research/blob/main/202612/snipstop_shared_snippet_engine/snipstop_public_design.md)
 
 ## Development
 

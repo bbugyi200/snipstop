@@ -79,3 +79,7 @@ aliases.
 - `export --format vscode` converts `$N` / `${N:default}` and escapes
   literal `$` as `\$` for LuaSnip and VS Code; see
   [Integrations](integrations.md).
+
+For design background on visit-order `$0` coalescing and single-visit
+exports, see the
+[shared snippet engine design study](https://github.com/bbugyi200/dev--research/blob/main/202612/snipstop_shared_snippet_engine/snipstop_public_design.md#cross-language-utf-16-golden-vectors).

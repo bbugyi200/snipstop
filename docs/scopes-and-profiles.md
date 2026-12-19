@@ -60,6 +60,10 @@ report (naming each omitted entry and reason) and exits `0` when the
 filtered catalog has no validation errors (exiting `1` only on catalog
 validation errors).
 
+For design background on separating authoring scopes from surface
+filtering, see the
+[scoped YAML catalog study](https://github.com/bbugyi200/dev--research/blob/main/202612/snipstop_shared_snippet_engine/snipstop_public_design.md#scoped-yaml-catalog-and-host-profiles).
+
 ## Project overlays: `--project-dir`
 
 `.snipstop.yml` overlays load only when `--project-dir ROOT` is passed

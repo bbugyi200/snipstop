@@ -59,6 +59,10 @@ compass/arrow vector that distinguishes scalar `[2, 5, 6]`, UTF-16
 `[3, 6, 7]`, and UTF-8 offsets, the ZWJ vector (`👩‍💻 $1 → $2.`), and
 `session_traces` replay vectors.
 
+For design background on UTF-16 alignment and session trace contracts,
+see the
+[UTF-16 golden vectors study](https://github.com/bbugyi200/dev--research/blob/main/202612/snipstop_shared_snippet_engine/snipstop_public_design.md#cross-language-utf-16-golden-vectors).
+
 ## `direct_tab` fallback rules
 
 - `match: suffix` entries (such as `--`) are direct-Tab eligible.
