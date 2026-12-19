@@ -47,7 +47,9 @@ implement the plan might not run in the same workspace directory as you!
 
 #### 1.1.3 Repositories
 
-No linked repositories are associated with this project.
+Configured linked and sidecar repositories associated with this project:
+
+- `snipstop--research`: Durable SASE research reports and generated media.
 
 When you need to read or modify files in any repository other than your own workspace
 checkout, agents MUST use your `/sase_repo` skill first. This includes configured linked

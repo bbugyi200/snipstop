@@ -92,8 +92,8 @@ strand inherits no `type:` of its own and never inlines into `AGENTS.md`.
 - Type: `core`
 - Parent: `AGENTS.md`
 - Description: No description set.
-- Lines: 75
-- Approx. tokens: 1033
+- Lines: 77
+- Approx. tokens: 1056
 
 ### `sase/memory/task_types.md`
 
@@ -137,8 +137,8 @@ strand inherits no `type:` of its own and never inlines into `AGENTS.md`.
 - Core notes: 1
 - Reference notes: 3
 - Web descriptor notes: 1
-- Total lines: 423
-- Total approx. tokens: 5237
+- Total lines: 425
+- Total approx. tokens: 5260
 
 ## Commands
 
