@@ -18,5 +18,8 @@ similar.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
+
 [dev-dependencies]
 serde_json.workspace = true

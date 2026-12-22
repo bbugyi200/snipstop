@@ -169,6 +169,84 @@ name is at issue, `detail`:
 | `target_edited` | 2 | the deployed file |
 | `conflict` | 3 | |
 
+## Publishing replies
+
+`publish --json` commits the catalog and pushes it, as
+[Integrations](integrations.md#git-publishing-the-catalog) describes. It
+replies with:
+
+```json
+{
+  "ok": false,
+  "command": "publish",
+  "dry_run": false,
+  "status": "held",
+  "reason": "other_commits",
+  "detail": "3 other commits are waiting to be pushed",
+  "git_output": null,
+  "destination": "someone/dotfiles",
+  "repo_path": "…",
+  "commit": "<hex>",
+  "pushed": false,
+  "triggers": ["price"],
+  "other_triggers": [],
+  "waiting_commit_count": 4,
+  "other_commit_count": 3,
+  "apply_error": null
+}
+```
+
+- `status` is `published`, `held`, or `nothing_to_do`. Held exits `1`, and
+  the other two exit `0`.
+  - `published` with `--no-push` means committed, so `pushed` is `false`.
+  - `nothing_to_do` means this machine knows of no catalog change that is
+    not published yet.
+- `reason` is `null` unless the run was held. `detail` is always one plain
+  sentence, and `git_output` holds Git's own words after a failure.
+- `destination` is `owner/name` on GitHub, and otherwise the host and path or
+  a local path. It never holds credentials. It is `null` when the branch has
+  no remote branch.
+- `commit` is the newest commit of the catalog. It is `null` while the
+  catalog has uncommitted changes, so it tells whether a held save is
+  committed.
+- `triggers` names the snippets that had uncommitted changes when the run
+  started. With `--expect`, `other_triggers` names those of them that were
+  not expected.
+- `waiting_commit_count` counts the commits not pushed yet.
+  `other_commit_count` counts those among them that hold anything besides
+  the catalog.
+- `apply_error` says why snippets that came from the remote are not in use on
+  this machine yet. It does not change `status`.
+
+| `reason` | Meaning |
+| -------- | ------- |
+| `repo_busy` | No branch is checked out, or another Git operation is unfinished. |
+| `other_edits` | The catalog has changes besides the expected snippets. |
+| `commit_failed` | `git commit` failed, usually in a hook. |
+| `hook_added_files` | A hook put more files into the commit. |
+| `no_upstream` | The branch has no remote branch. |
+| `other_commits` | Commits that touch other files are waiting too. |
+| `unreachable` | The remote could not be reached, or did not answer in time. |
+| `remote_ahead` | The remote has newer commits, and files here are modified. |
+| `rebase_conflict` | The waiting commits do not combine with the remote's newer ones. |
+| `push_rejected` | The remote was reached and refused the push. |
+
+A form that saves snippets can use it like this:
+
+1. When the form opens, run `publish --dry-run` for `destination`. If
+   `triggers` is not empty or the run is held, a save would not be published
+   by itself.
+2. After each save, run `publish --expect TRIGGER`, naming every snippet
+   saved so far that is not published. Naming one that is committed already
+   is fine.
+3. To include more, name it to the user first. `--all --no-push` commits all
+   edits in the catalog file and pushes nothing. `--all` also pushes every
+   waiting commit.
+
+Errors exit `2` with `ok` and `error` only. `error.kind` is `not_in_repo`,
+`git_missing`, `git_failed`, `rebase_stuck`, or a kind that describes an
+unreadable catalog.
+
 ## Schema and config versions
 
 - `snippets.yml` carries `version: 1` (`CONFIG_SCHEMA_VERSION`).

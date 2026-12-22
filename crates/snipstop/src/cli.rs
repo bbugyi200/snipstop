@@ -21,7 +21,7 @@ pub fn parse_key_val(raw: &str) -> Result<(String, String), String> {
     name = "snipstop",
     version,
     about = "Compose and expand text snippets from the terminal",
-    after_help = "Exit codes:\n  0  success\n  1  check/validation/refused-delete failure\n  2  usage/not-found/IO/parse error\n  3  concurrent-write SHA-256 digest conflict",
+    after_help = "Exit codes:\n  0  success\n  1  check/validation/refused-delete failure, or a held publish\n  2  usage/not-found/IO/parse error\n  3  concurrent-write SHA-256 digest conflict",
     propagate_version = true
 )]
 pub struct Cli {
@@ -65,6 +65,8 @@ pub enum Commands {
     Rm(RmArgs),
     /// Rename a trigger or move it across scopes
     Mv(MvArgs),
+    /// Commit the catalog file, and push it when nothing else would go along
+    Publish(PublishArgs),
     /// Validate the catalog
     Check(CheckArgs),
     /// Print the snippet call graph
@@ -204,6 +206,22 @@ pub struct MvArgs {
     pub from_scope: Option<String>,
     #[arg(long = "to-scope")]
     pub to_scope: Option<String>,
+    #[arg(long)]
+    pub dry_run: bool,
+}
+
+#[derive(Args, Debug)]
+pub struct PublishArgs {
+    /// Hold if any other snippet has uncommitted changes (repeatable)
+    #[arg(long, value_name = "TRIGGER", allow_hyphen_values = true)]
+    pub expect: Vec<String>,
+    /// Commit every edit in the catalog file and push every waiting commit
+    #[arg(long)]
+    pub all: bool,
+    /// Stop after the commit
+    #[arg(long = "no-push")]
+    pub no_push: bool,
+    /// Say what would happen, using only what this machine already knows
     #[arg(long)]
     pub dry_run: bool,
 }

@@ -2,6 +2,7 @@ mod app;
 mod cli;
 mod commands;
 mod docs;
+mod publish;
 mod save;
 mod style;
 

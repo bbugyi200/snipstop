@@ -12,7 +12,7 @@ pub fn render_cli_reference(mut cmd: Command) -> String {
     out.push_str("| Code | Meaning |\n");
     out.push_str("| ---- | ------- |\n");
     out.push_str("| `0` | Success |\n");
-    out.push_str("| `1` | Check, validation, or refused-delete failure |\n");
+    out.push_str("| `1` | Check, validation, or refused-delete failure, or a held publish |\n");
     out.push_str("| `2` | Usage, not-found, I/O, or parse error |\n");
     out.push_str("| `3` | Concurrent-write SHA-256 digest conflict |\n\n");
     render_command(&cmd, &mut out, 2, "snipstop");

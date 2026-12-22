@@ -2,9 +2,12 @@
 
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
+
+/// How long a stopped child gets to clean up. Git uses it to remove its lock files.
+const STOP_GRACE: Duration = Duration::from_secs(2);
 
 /// Exit status and captured text of a finished child.
 #[derive(Debug)]
@@ -26,13 +29,14 @@ impl LimitedOutput {
     }
 }
 
-/// Run `command` with stdin closed, killing it once `limit` passes.
+/// Run `command` with stdin closed, stopping it and its children once `limit` passes.
 ///
 /// Output goes to unnamed temporary files instead of pipes, so a grandchild that keeps
 /// its output open cannot hold this call past the limit.
 pub(crate) fn run_limited(command: &mut Command, limit: Duration) -> io::Result<LimitedOutput> {
     let mut stdout = tempfile::tempfile()?;
     let mut stderr = tempfile::tempfile()?;
+    lead_own_group(command);
     let mut child = command
         .stdin(Stdio::null())
         .stdout(stdout.try_clone()?)
@@ -47,8 +51,7 @@ pub(crate) fn run_limited(command: &mut Command, limit: Duration) -> io::Result<
         }
         let elapsed = started.elapsed();
         if elapsed >= limit {
-            let _ = child.kill();
-            let _ = child.wait();
+            stop(&mut child);
             return Err(io::Error::new(
                 io::ErrorKind::TimedOut,
                 format!("stopped after {} seconds", limit.as_secs_f32()),
@@ -64,6 +67,45 @@ pub(crate) fn run_limited(command: &mut Command, limit: Duration) -> io::Result<
         stderr: read_back(&mut stderr)?,
     })
 }
+
+/// Ask the child and everything it started to stop, then insist.
+fn stop(child: &mut Child) {
+    signal_group(child, false);
+    let asked = Instant::now();
+    while asked.elapsed() < STOP_GRACE && matches!(child.try_wait(), Ok(None)) {
+        thread::sleep(Duration::from_millis(10));
+    }
+    signal_group(child, true);
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+#[cfg(unix)]
+fn lead_own_group(command: &mut Command) {
+    use std::os::unix::process::CommandExt;
+    command.process_group(0);
+}
+
+#[cfg(unix)]
+fn signal_group(child: &Child, insist: bool) {
+    use rustix::process::{kill_process_group, Pid, Signal};
+    // A stopped process cannot act on TERM until it continues.
+    let signals: &[Signal] = if insist {
+        &[Signal::KILL]
+    } else {
+        &[Signal::TERM, Signal::CONT]
+    };
+    let group = i32::try_from(child.id()).ok().and_then(Pid::from_raw);
+    for signal in signals {
+        let _ = group.map(|group| kill_process_group(group, *signal));
+    }
+}
+
+#[cfg(not(unix))]
+fn lead_own_group(_command: &mut Command) {}
+
+#[cfg(not(unix))]
+fn signal_group(_child: &Child, _insist: bool) {}
 
 fn read_back(file: &mut File) -> io::Result<String> {
     let mut bytes = Vec::new();
@@ -111,5 +153,31 @@ mod tests {
             .expect_err("the child must be stopped");
         assert_eq!(error.kind(), io::ErrorKind::TimedOut);
         assert!(started.elapsed() < Duration::from_secs(4));
+    }
+
+    #[test]
+    fn stopping_a_child_stops_what_it_started_after_letting_it_clean_up() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = |name: &str| temp.path().join(name).display().to_string();
+        let script = format!(
+            "trap 'echo done >{}; exit' TERM; (sleep 2; echo late >{}) & wait",
+            path("cleaned"),
+            path("late"),
+        );
+        run_limited(&mut sh(&script), Duration::from_millis(200)).expect_err("too slow");
+        assert!(temp.path().join("cleaned").exists());
+        thread::sleep(Duration::from_millis(2300));
+        assert!(!temp.path().join("late").exists());
+    }
+
+    #[test]
+    fn a_child_that_ignores_the_request_is_killed() {
+        let started = Instant::now();
+        run_limited(
+            &mut sh("trap '' TERM; sleep 20; sleep 20"),
+            Duration::from_millis(100),
+        )
+        .expect_err("too slow");
+        assert!(started.elapsed() < Duration::from_secs(10));
     }
 }

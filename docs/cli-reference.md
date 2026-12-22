@@ -7,7 +7,7 @@ Generated from the `snipstop` clap command tree. Do not edit by hand.
 | Code | Meaning |
 | ---- | ------- |
 | `0` | Success |
-| `1` | Check, validation, or refused-delete failure |
+| `1` | Check, validation, or refused-delete failure, or a held publish |
 | `2` | Usage, not-found, I/O, or parse error |
 | `3` | Concurrent-write SHA-256 digest conflict |
 
@@ -317,6 +317,14 @@ Rename a trigger or move it across scopes
 Usage: snipstop help mv
 ```
 
+#### `snipstop help publish`
+
+Commit the catalog file, and push it when nothing else would go along
+
+```
+Usage: snipstop help publish
+```
+
 #### `snipstop help render`
 
 Expand inline #[trigger] / #[trigger(args)] calls
@@ -415,6 +423,25 @@ Usage: snipstop mv [OPTIONS] <OLD> <NEW>
 | `--from-scope <FROM_SCOPE>` |  |
 | `--to-scope <TO_SCOPE>` |  |
 | `--dry-run` |  |
+| `-c, --config <PATH>` | Path to snippets.yml (overrides $SNIPSTOP_CONFIG and XDG) |
+| `--project-dir <ROOT>` | Opt-in project overlay root containing .snipstop.yml |
+| `--no-color` | Disable ANSI color even on a TTY |
+| `--json` | Emit machine-readable JSON |
+
+### `snipstop publish`
+
+Commit the catalog file, and push it when nothing else would go along
+
+```
+Usage: snipstop publish [OPTIONS]
+```
+
+| Argument | Description |
+| -------- | ----------- |
+| `--expect <TRIGGER>` | Hold if any other snippet has uncommitted changes (repeatable) |
+| `--all` | Commit every edit in the catalog file and push every waiting commit |
+| `--no-push` | Stop after the commit |
+| `--dry-run` | Say what would happen, using only what this machine already knows |
 | `-c, --config <PATH>` | Path to snippets.yml (overrides $SNIPSTOP_CONFIG and XDG) |
 | `--project-dir <ROOT>` | Opt-in project overlay root containing .snipstop.yml |
 | `--no-color` | Disable ANSI color even on a TTY |

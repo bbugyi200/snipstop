@@ -6,8 +6,8 @@ own format without changing the engine.
 ## SASE and `snipstop-core`
 
 The Rust library `snipstop-core` exposes `authoring`, `catalog`, `chezmoi`,
-`session`, `variables`, `lookup`, `config`, `yaml_edit`, `export`, and
-`migrate` modules. Downstream Rust code depends on `snipstop-core` for composition
+`session`, `variables`, `lookup`, `config`, `yaml_edit`, `export`,
+`publish`, and `migrate` modules. Downstream Rust code depends on `snipstop-core` for composition
 (`compose_catalog`), expansion planning (`plan_rich_snippet_expansion`
 with `OffsetEncoding::{Scalar, Utf8, Utf16}`), and atomic edits
 (`plan_upsert_file`, `plan_remove_file`, `plan_move_file` with
@@ -48,6 +48,45 @@ Capture can also save snippets. The export's `authoring` field says whether
 the installed snipstop supports that, and
 [Authoring replies](wire-contract.md#authoring-replies) describes the
 commands and their JSON.
+
+## Git: publishing the catalog
+
+If the catalog lives in a Git repository, such as your chezmoi source, one
+command commits and pushes it:
+
+```bash
+snipstop add ctx "see $1 for context" && snipstop publish
+```
+
+It commits only the catalog file, as `chore: Add snippet ctx`. Your other
+staged and unstaged work stays as it is. It pushes only if every waiting
+commit touches nothing but the catalog, and it never forces a push.
+
+When something else would go along, `publish` holds instead, exits `1`, and
+says why. Nothing is lost, and running it again is always safe: it picks up
+commits that are still waiting.
+
+| Option | Does |
+| ------ | ---- |
+| `--dry-run` | Says what would happen, without changing files or using the network. |
+| `--no-push` | Stops after the commit. |
+| `--expect TRIGGER` | Holds if any other snippet has uncommitted changes. Repeat it for more. |
+| `--all` | Commits every edit in the catalog file and pushes every waiting commit. |
+
+- **What counts as a snippet edit.** `publish` makes the same changes to the
+  last committed catalog with snipstop's own editor. If the result is not
+  the same file byte for byte, such as after a new comment, it holds.
+- **Newer commits on the remote.** With no tracked file modified, `publish`
+  rebases the waiting commits onto them and pushes once more. On a conflict
+  it undoes the rebase and holds. If the rebase brought new snippets,
+  chezmoi applies the catalog again so they work here too.
+- **Hooks** always run. If one adds other files to the commit, the push is
+  held.
+- **No prompts.** A missing password or key is a failure, not a question,
+  and every Git call has a time limit.
+
+A program can call `publish --json`. See
+[Publishing replies](wire-contract.md#publishing-replies).
 
 ## Neovim LuaSnip and VS Code `.code-snippets`
 

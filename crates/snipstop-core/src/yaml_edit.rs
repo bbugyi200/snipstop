@@ -1549,6 +1549,26 @@ fn detect_entry_indent(lines: &[String], start: usize, end: usize, default_inden
     default_indent
 }
 
+/// Triggers of `scope` in the order `text` lists them.
+pub(crate) fn listed_triggers(text: &str, scope: &SnippetScope) -> Vec<String> {
+    let lines = split_lines_preserving_structure(text);
+    let section = match scope {
+        SnippetScope::Global => find_top_level_section(&lines, "snippets"),
+        SnippetScope::Named(name) => find_top_level_section(&lines, "scopes").and_then(|scopes| {
+            let indent = detect_entry_indent(&lines, scopes.start, scopes.end, 2);
+            find_subsection(&lines, scopes.start, scopes.end, indent, name)
+        }),
+    };
+    let Some(section) = section else {
+        return Vec::new();
+    };
+    let indent = detect_entry_indent(&lines, section.start, section.end, 2);
+    parse_entry_blocks(&lines, section.start, section.end, indent)
+        .into_iter()
+        .map(|block| block.name)
+        .collect()
+}
+
 fn find_keep_sorted_span(lines: &[String], start: usize, end: usize) -> Option<(usize, usize)> {
     let mut open = None;
     for (idx, line) in lines.iter().enumerate().take(end).skip(start) {

@@ -38,6 +38,7 @@ use crate::cli::{
     GraphArgs, GraphFormat, InitArgs, ListArgs, MigrateArgs, MvArgs, RenderArgs, RmArgs, ShowArgs,
 };
 use crate::docs;
+use crate::publish::publish;
 use crate::save::{add, edit};
 
 pub fn run(cli: Cli) -> Result<i32, CliError> {
@@ -53,6 +54,7 @@ pub fn run(cli: Cli) -> Result<i32, CliError> {
         Commands::Escape(args) => escape(&app, args),
         Commands::Rm(args) => rm(&app, args),
         Commands::Mv(args) => mv(&app, args),
+        Commands::Publish(args) => publish(&app, args),
         Commands::Check(args) => check(&app, args),
         Commands::Graph(args) => graph(&app, args),
         Commands::Export(args) => export(&app, args),

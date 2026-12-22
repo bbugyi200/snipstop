@@ -13,6 +13,7 @@ use snipstop_core::config::{
     resolve_config_path, ConfigError, HostProfile, LoadOptions, LoadedCatalog,
 };
 use snipstop_core::lookup::{lookup_trigger, LookupKind};
+use snipstop_core::publish::PublishError;
 use snipstop_core::yaml_edit::{EditError, MutationPlan};
 use thiserror::Error;
 
@@ -214,6 +215,20 @@ impl From<EditError> for CliError {
             }
             EditError::Io { .. } | EditError::Config(_) => Self::new(EXIT_USAGE, "io", message),
         }
+    }
+}
+
+impl From<PublishError> for CliError {
+    fn from(err: PublishError) -> Self {
+        let message = err.to_string();
+        let kind = match err {
+            PublishError::Catalog(err) => return err.into(),
+            PublishError::NotInRepo { .. } => "not_in_repo",
+            PublishError::GitMissing => "git_missing",
+            PublishError::Git(_) => "git_failed",
+            PublishError::RebaseStuck { .. } => "rebase_stuck",
+        };
+        Self::new(EXIT_USAGE, kind, message)
     }
 }
 

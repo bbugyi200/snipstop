@@ -73,6 +73,23 @@ impl CatalogSource {
         content_digest(self.text.as_bytes())
     }
 
+    /// Bring the deployed file up to date with this text, unless it was edited by hand.
+    pub(crate) fn deploy(&self) -> Result<(), EditError> {
+        let plan = build_mutation_plan(
+            &self.target.read_path,
+            &self.target.write_path,
+            self.target.apply_target.as_deref(),
+            self.target.via_chezmoi,
+            self.use_chezmoi,
+            &self.text,
+            self.text.clone(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+        );
+        plan.apply(None).map(|_| ())
+    }
+
     fn plan_upsert(
         &self,
         project_overlay: Option<&ConfigFile>,

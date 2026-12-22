@@ -50,6 +50,10 @@ snipstop add price --literal 'pay $10'
 snipstop escape 'pay $10'    # prints: pay \$10
 ```
 
+If the catalog is in a Git repository, `snipstop publish` commits and pushes
+it without taking other work along. See
+[publishing the catalog](integrations.md#git-publishing-the-catalog).
+
 ## 3. Expand and render
 
 ```bash
