@@ -15,9 +15,10 @@ use crate::catalog::{
     compose_catalog, find_snippet_call_name_spans, uppercase_first_scalar,
     validate_trigger_for_mode, SnippetDiagnostic, SnippetScope,
 };
+use crate::chezmoi::Chezmoi;
 use crate::config::{
-    resolve_write_target, run_chezmoi_apply, validate_all_scopes, CaptureTabMode, ConfigError,
-    ConfigFile, SnippetSpec, CONFIG_SCHEMA_URL,
+    resolve_write_target, validate_all_scopes, CaptureTabMode, ConfigError, ConfigFile,
+    SnippetSpec, CONFIG_SCHEMA_URL,
 };
 
 /// Errors produced during YAML editing, validation, conflict checking, or atomic persistence.
@@ -31,6 +32,23 @@ pub enum EditError {
     AlreadyExists { trigger: String, scope: String },
     #[error("invalid trigger {trigger:?}: {reason}")]
     InvalidTrigger { trigger: String, reason: String },
+    #[error("snippet text is blank")]
+    EmptyBody,
+    /// `existing` is the snippet in the way: the one whose generated capital form is
+    /// `trigger`, or the one already spelled like the capital form of `trigger`.
+    #[error(
+        "{}; pass force to save it anyway",
+        alias_conflict_message(trigger, existing)
+    )]
+    AliasConflict { trigger: String, existing: String },
+    #[error(
+        "global snippet {trigger:?} needs a value for {}, which only a named scope can supply",
+        variables.iter().map(|name| format!("#{{{name}}}")).collect::<Vec<_>>().join(", ")
+    )]
+    NeedsVariable {
+        trigger: String,
+        variables: Vec<String>,
+    },
     #[error("cannot remove {trigger:?}: referenced by {}; pass force to remove anyway", callers.join(", "))]
     HasInboundCallers {
         trigger: String,
@@ -50,6 +68,14 @@ pub enum EditError {
         #[source]
         source: std::io::Error,
     },
+}
+
+fn alias_conflict_message(trigger: &str, existing: &str) -> String {
+    if uppercase_first_scalar(existing) == trigger {
+        format!("{trigger:?} is the capital form of {existing:?}, which already exists")
+    } else {
+        format!("{existing:?}, the capital form of {trigger:?}, already exists")
+    }
 }
 
 /// Record of an inbound template whose `#[...]` call sites were rewritten during `plan_move`.
@@ -108,33 +134,161 @@ pub struct ApplyOutcome {
     pub chezmoi_applied: bool,
 }
 
+/// What an attempted save left on disk, including when it failed partway.
+#[derive(Debug, Default)]
+pub struct ApplyAttempt {
+    /// The file at `write_path` holds the planned text.
+    pub source_saved: bool,
+    /// The deployed file holds it too, because chezmoi wrote it there.
+    pub chezmoi_applied: bool,
+    /// Digest of `write_path`, once it holds the planned text.
+    pub written_digest: Option<String>,
+    /// Why the save stopped, or `None` when all of it succeeded.
+    pub error: Option<EditError>,
+}
+
 impl MutationPlan {
+    /// Whether the file already holds this plan's result, so there is nothing to write.
+    pub fn is_unchanged(&self) -> bool {
+        self.before_text == self.after_text
+    }
+
+    /// The chezmoi-managed file this plan has to update after its source, if any.
+    fn deployed_path(&self) -> Option<&Path> {
+        self.apply_target.as_deref().filter(|_| self.via_chezmoi)
+    }
+
+    /// Whether every file this plan covers already holds its result.
+    pub fn is_deployed(&self) -> bool {
+        self.is_unchanged()
+            && self
+                .deployed_path()
+                .is_some_and(|target| file_holds(target, &self.after_text))
+    }
+
+    /// Refuse if the file no longer matches `expected_digest` (or `before_digest` without one).
+    ///
+    /// A plan with nothing to write ignores `expected_digest`. That lets a caller repeat
+    /// the exact command that half-saved, whose digest predates its own write.
+    pub fn verify_digest(&self, expected_digest: Option<&str>) -> Result<(), EditError> {
+        verify_file_digest(&self.write_path, self.digest_guard(expected_digest))
+    }
+
+    fn digest_guard<'a>(&'a self, expected_digest: Option<&'a str>) -> &'a str {
+        expected_digest
+            .filter(|_| !self.is_unchanged())
+            .unwrap_or(&self.before_digest)
+    }
+
     /// Apply this plan atomically to disk, checking `expected_digest` if supplied (or `before_digest` otherwise).
+    ///
+    /// With chezmoi, everything that can be known to stop the apply is checked before the
+    /// source is written. See [`Self::attempt`] for what a failure leaves behind.
     pub fn apply(&self, expected_digest: Option<&str>) -> Result<ApplyOutcome, EditError> {
-        let guard = expected_digest.unwrap_or(&self.before_digest);
-        let written_digest =
-            apply_text_atomically(&self.write_path, &self.after_text, Some(guard))?;
-        let mut chezmoi_applied = false;
-        if self.via_chezmoi {
-            if let Some(target) = self.apply_target.as_deref() {
-                run_chezmoi_apply(target)?;
-                chezmoi_applied = true;
-            }
+        let attempt = self.attempt(expected_digest);
+        if let Some(error) = attempt.error {
+            return Err(error);
         }
         Ok(ApplyOutcome {
             read_path: self.read_path.clone(),
             write_path: self.write_path.clone(),
             apply_target: self.apply_target.clone(),
             via_chezmoi: self.via_chezmoi,
-            written_digest,
-            chezmoi_applied,
+            written_digest: attempt.written_digest.unwrap_or_default(),
+            chezmoi_applied: attempt.chezmoi_applied,
         })
     }
+
+    /// Like [`Self::apply`], but always report how far the save got.
+    pub fn attempt(&self, expected_digest: Option<&str>) -> ApplyAttempt {
+        let mut attempt = ApplyAttempt::default();
+        attempt.error = self.save(expected_digest, &mut attempt).err();
+        attempt
+    }
+
+    fn save(
+        &self,
+        expected_digest: Option<&str>,
+        attempt: &mut ApplyAttempt,
+    ) -> Result<(), EditError> {
+        self.verify_digest(expected_digest)?;
+        if self.is_unchanged() {
+            attempt.source_saved = true;
+            attempt.written_digest = Some(self.after_digest.clone());
+            if self.is_deployed() {
+                attempt.chezmoi_applied = true;
+                return Ok(());
+            }
+        }
+
+        let deployment = match self.deployed_path() {
+            Some(target) => {
+                let chezmoi = Chezmoi::locate(target)?;
+                if !file_holds(target, &self.before_text) {
+                    chezmoi.ensure_not_hand_edited(target, &self.write_path)?;
+                }
+                Some((chezmoi, target))
+            }
+            None => None,
+        };
+
+        if !self.is_unchanged() {
+            let guard = self.digest_guard(expected_digest);
+            let digest = apply_text_atomically(&self.write_path, &self.after_text, Some(guard))?;
+            attempt.source_saved = true;
+            attempt.written_digest = Some(digest);
+        }
+
+        if let Some((chezmoi, target)) = deployment {
+            chezmoi.force_apply(target)?;
+            if !file_holds(target, &self.after_text) {
+                return Err(ConfigError::ChezmoiApplyFailed {
+                    target: target.to_path_buf(),
+                    detail: format!(
+                        "chezmoi reported success, but it still differs from {}",
+                        self.write_path.display()
+                    ),
+                }
+                .into());
+            }
+            attempt.chezmoi_applied = true;
+        }
+        Ok(())
+    }
+}
+
+fn file_holds(path: &Path, text: &str) -> bool {
+    fs::read(path).is_ok_and(|bytes| bytes == text.as_bytes())
 }
 
 /// Compute the lowercase hex SHA-256 digest of raw bytes.
 pub fn content_digest(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
+}
+
+/// Digest of the bytes at `path`, counting a missing file as empty.
+fn file_digest(path: &Path) -> Result<String, EditError> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(content_digest(&bytes)),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(content_digest(&[])),
+        Err(source) => Err(EditError::Io {
+            path: path.to_path_buf(),
+            source,
+        }),
+    }
+}
+
+fn verify_file_digest(path: &Path, expected: &str) -> Result<(), EditError> {
+    let actual = file_digest(path)?;
+    let expected = expected.strip_prefix("sha256:").unwrap_or(expected);
+    if actual != expected {
+        return Err(EditError::Conflict {
+            path: path.to_path_buf(),
+            expected: expected.to_string(),
+            actual,
+        });
+    }
+    Ok(())
 }
 
 /// Atomically write `new_text` to `path`, verifying `expected_digest` (if provided) right before replacing.
@@ -143,26 +297,10 @@ pub fn apply_text_atomically(
     new_text: &str,
     expected_digest: Option<&str>,
 ) -> Result<String, EditError> {
-    let existing = match fs::read(path) {
-        Ok(bytes) => Some(bytes),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
-        Err(source) => {
-            return Err(EditError::Io {
-                path: path.to_path_buf(),
-                source,
-            })
-        }
-    };
-    let actual_digest = content_digest(existing.as_deref().unwrap_or(&[]));
-    if let Some(expected) = expected_digest {
-        let normalized = expected.strip_prefix("sha256:").unwrap_or(expected);
-        if actual_digest != normalized {
-            return Err(EditError::Conflict {
-                path: path.to_path_buf(),
-                expected: normalized.to_string(),
-                actual: actual_digest,
-            });
-        }
+    match expected_digest {
+        Some(expected) => verify_file_digest(path, expected)?,
+        // Never replace a file that is there but cannot be read.
+        None => drop(file_digest(path)?),
     }
 
     let parent = path
@@ -887,7 +1025,7 @@ fn rewrite_call_sites(
     (out, replacements)
 }
 
-fn collect_inbound_callers(
+pub(crate) fn collect_inbound_callers(
     config: &ConfigFile,
     project_overlay: Option<&ConfigFile>,
     scope: &SnippetScope,
@@ -1028,7 +1166,7 @@ fn missing_target_count(diagnostics: &[SnippetDiagnostic]) -> usize {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn build_mutation_plan(
+pub(crate) fn build_mutation_plan(
     read_path: &Path,
     write_path: &Path,
     apply_target: Option<&Path>,
@@ -1063,7 +1201,7 @@ fn build_mutation_plan(
     }
 }
 
-fn read_optional_file(path: &Path) -> Result<String, EditError> {
+pub(crate) fn read_optional_file(path: &Path) -> Result<String, EditError> {
     match fs::read_to_string(path) {
         Ok(text) => Ok(text),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
@@ -1074,7 +1212,7 @@ fn read_optional_file(path: &Path) -> Result<String, EditError> {
     }
 }
 
-fn format_scope_name(scope: &SnippetScope) -> String {
+pub(crate) fn format_scope_name(scope: &SnippetScope) -> String {
     match scope {
         SnippetScope::Global => "global".to_string(),
         SnippetScope::Named(name) => format!("scopes.{name}"),

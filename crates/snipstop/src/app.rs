@@ -6,7 +6,8 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
+use snipstop_core::authoring::LiteralError;
 use snipstop_core::catalog::{MatchMode, SnippetScope};
 use snipstop_core::config::{
     resolve_config_path, ConfigError, HostProfile, LoadOptions, LoadedCatalog,
@@ -50,7 +51,10 @@ impl App {
         LoadedCatalog::load(&LoadOptions {
             config_path: self.config.clone(),
             project_dir: self.project_dir.clone(),
-            scope,
+            scope: match SnippetScope::from_name(scope.as_deref()) {
+                SnippetScope::Global => None,
+                SnippetScope::Named(name) => Some(name),
+            },
             profile: profile.map(HostProfile::from),
         })
         .map_err(CliError::from)
@@ -90,6 +94,10 @@ pub struct CliError {
     pub kind: &'static str,
     pub message: String,
     pub suggestions: Vec<String>,
+    /// The one name the reason is about, so a caller can phrase it without parsing English.
+    pub detail: Option<String>,
+    /// Facts added beside `error` in the JSON reply.
+    pub facts: Option<Box<Map<String, Value>>>,
 }
 
 impl CliError {
@@ -99,7 +107,19 @@ impl CliError {
             kind,
             message: message.into(),
             suggestions: Vec::new(),
+            detail: None,
+            facts: None,
         }
+    }
+
+    pub fn with_detail(mut self, detail: impl Into<String>) -> Self {
+        self.detail = Some(detail.into());
+        self
+    }
+
+    pub fn with_facts(mut self, facts: Map<String, Value>) -> Self {
+        self.facts = Some(Box::new(facts));
+        self
     }
 
     pub fn with_suggestions(mut self, suggestions: Vec<String>) -> Self {
@@ -116,10 +136,16 @@ impl CliError {
             if !self.suggestions.is_empty() {
                 error["suggestions"] = json!(self.suggestions);
             }
-            let payload = json!({
+            if let Some(detail) = &self.detail {
+                error["detail"] = json!(detail);
+            }
+            let mut payload = json!({
                 "ok": false,
                 "error": error,
             });
+            if let (Some(root), Some(facts)) = (payload.as_object_mut(), &self.facts) {
+                root.extend(facts.as_ref().clone());
+            }
             if let Ok(mut text) = serde_json::to_string_pretty(&payload) {
                 if !text.ends_with('\n') {
                     text.push('\n');
@@ -155,27 +181,61 @@ impl From<std::io::Error> for CliError {
 
 impl From<EditError> for CliError {
     fn from(err: EditError) -> Self {
-        match &err {
-            EditError::Conflict { .. } => Self::new(EXIT_CONFLICT, "conflict", err.to_string()),
-            EditError::HasInboundCallers { .. }
-            | EditError::AlreadyExists { .. }
-            | EditError::ValidationFailed(_)
-            | EditError::InvalidTrigger { .. } => {
-                Self::new(EXIT_VALIDATION, "validation", err.to_string())
+        let message = err.to_string();
+        match err {
+            EditError::Conflict { .. } => Self::new(EXIT_CONFLICT, "conflict", message),
+            EditError::AlreadyExists { trigger, .. } => {
+                Self::new(EXIT_VALIDATION, "already_exists", message).with_detail(trigger)
             }
-            EditError::NotFound { .. } => Self::new(EXIT_USAGE, "not_found", err.to_string()),
-            EditError::Io { .. } | EditError::Config(_) => {
-                Self::new(EXIT_USAGE, "io", err.to_string())
+            EditError::AliasConflict { existing, .. } => {
+                Self::new(EXIT_VALIDATION, "alias_conflict", message).with_detail(existing)
+            }
+            EditError::NeedsVariable { variables, .. } => {
+                Self::new(EXIT_VALIDATION, "needs_variable", message)
+                    .with_detail(variables.join(", "))
+            }
+            EditError::InvalidTrigger { trigger, .. } => {
+                Self::new(EXIT_VALIDATION, "invalid_trigger", message).with_detail(trigger)
+            }
+            EditError::EmptyBody => Self::new(EXIT_VALIDATION, "empty_body", message),
+            EditError::HasInboundCallers { .. } | EditError::ValidationFailed(_) => {
+                Self::new(EXIT_VALIDATION, "validation", message)
+            }
+            EditError::NotFound { .. } => Self::new(EXIT_USAGE, "not_found", message),
+            EditError::Config(ConfigError::ChezmoiMissing { .. }) => {
+                Self::new(EXIT_USAGE, "chezmoi_missing", message)
+            }
+            EditError::Config(ConfigError::ChezmoiTargetEdited { target, .. }) => {
+                Self::new(EXIT_USAGE, "target_edited", message)
+                    .with_detail(target.display().to_string())
+            }
+            EditError::Config(ConfigError::ChezmoiApplyFailed { .. }) => {
+                Self::new(EXIT_USAGE, "apply_failed", message)
+            }
+            EditError::Io { .. } | EditError::Config(_) => Self::new(EXIT_USAGE, "io", message),
+        }
+    }
+}
+
+impl From<LiteralError> for CliError {
+    fn from(err: LiteralError) -> Self {
+        let message = err.to_string();
+        match err {
+            LiteralError::Call { call } => {
+                Self::new(EXIT_VALIDATION, "literal_call", message).with_detail(call)
+            }
+            LiteralError::Variable { variable } => {
+                Self::new(EXIT_VALIDATION, "literal_variable", message).with_detail(variable)
+            }
+            LiteralError::Unrepresentable => {
+                Self::new(EXIT_VALIDATION, "literal_unrepresentable", message)
             }
         }
     }
 }
 
 pub fn parse_scope(scope: Option<&str>) -> SnippetScope {
-    match scope {
-        None => SnippetScope::Global,
-        Some(name) => SnippetScope::Named(name.to_string()),
-    }
+    SnippetScope::from_name(scope)
 }
 
 pub fn parse_match(value: Option<crate::cli::MatchArg>) -> MatchMode {

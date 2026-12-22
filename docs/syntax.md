@@ -54,6 +54,23 @@ report -> #{project} status $1
 transitive `required_vars` across `#[call]` edges; `check` flags global
 entries with non-empty requirements as `unguarded_variable`.
 
+## Literal text
+
+`add --literal` and `snipstop escape` turn plain text into a template that
+expands to exactly that text. They escape each `$` and double the
+backslashes directly before it, then expand the result and compare:
+
+```text
+pay $10     -> pay \$10
+C:\$HOME    -> C:\\\$HOME
+C:\dir      -> C:\dir
+```
+
+Calls and variables have no escape, so text holding one is refused instead
+of stored as something else: `#[fu]` as `literal_call`, `#{project}` as
+`literal_variable`. Text that only looks similar, such as `a#[fu]` or
+`#{a b}`, is fine.
+
 ## Match modes
 
 - `word`: the trigger matches `[A-Za-z0-9_]+` word tokens.
@@ -69,6 +86,12 @@ Global `capitalize_aliases: true` generates an initial-capital alias for
 letter-led triggers (`fe` also matches `Fe`). Per-entry
 `capitalize: false` opts out; non-letter triggers such as `--` never get
 aliases.
+
+A stored `Fe` always wins over the alias of `fe`. So that neither
+disappears by surprise, `add` refuses `Fe` while `fe` generates it, and
+`fe` while `Fe` is stored, as `alias_conflict`. `--force` or
+`--no-capitalize` gets past it. Only the same scope counts: a named scope
+may override the global layer.
 
 ## Differences from VS Code snippets
 

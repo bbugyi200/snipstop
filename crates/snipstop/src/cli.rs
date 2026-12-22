@@ -57,8 +57,10 @@ pub enum Commands {
     Render(RenderArgs),
     /// Add or overwrite a snippet
     Add(AddArgs),
-    /// Edit a snippet body in $VISUAL or $EDITOR
+    /// Edit a snippet body in $VISUAL or $EDITOR, or replace it with --body
     Edit(EditArgs),
+    /// Turn plain text into a template that expands to exactly that text
+    Escape(EscapeArgs),
     /// Remove a snippet
     Rm(RmArgs),
     /// Rename a trigger or move it across scopes
@@ -137,6 +139,7 @@ pub struct AddArgs {
     pub trigger: String,
     /// Snippet body; '-' reads stdin
     pub body: Option<String>,
+    /// Named scope to add to ('global' or omitted for the shared catalog)
     #[arg(long = "scope")]
     pub scope: Option<String>,
     #[arg(long = "match")]
@@ -145,10 +148,16 @@ pub struct AddArgs {
     pub no_capitalize: bool,
     #[arg(long = "description")]
     pub description: Option<String>,
+    /// Treat BODY as plain text: escape it so it expands to exactly itself
+    #[arg(long)]
+    pub literal: bool,
+    /// Replace a different entry, or accept a clash with another trigger's capital form
     #[arg(long)]
     pub force: bool,
+    /// Check and preview without writing
     #[arg(long)]
     pub dry_run: bool,
+    /// Refuse (exit 3) unless the catalog still has this digest
     #[arg(long = "expected-digest", value_name = "SHA")]
     pub expected_digest: Option<String>,
 }
@@ -156,10 +165,24 @@ pub struct AddArgs {
 #[derive(Args, Debug)]
 pub struct EditArgs {
     pub trigger: String,
+    /// New body, saved without opening an editor; '-' reads stdin
+    #[arg(long, value_name = "TEXT", allow_hyphen_values = true)]
+    pub body: Option<String>,
+    /// Named scope to edit in ('global' or omitted for the shared catalog)
     #[arg(long = "scope")]
     pub scope: Option<String>,
+    /// Check and preview without writing
     #[arg(long)]
     pub dry_run: bool,
+    /// Refuse (exit 3) unless the catalog still has this digest
+    #[arg(long = "expected-digest", value_name = "SHA")]
+    pub expected_digest: Option<String>,
+}
+
+#[derive(Args, Debug)]
+pub struct EscapeArgs {
+    /// Plain text to convert; '-' or omitted reads stdin
+    pub text: Option<String>,
 }
 
 #[derive(Args, Debug)]

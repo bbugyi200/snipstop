@@ -14,7 +14,7 @@ holds the engine; the binary crate `snipstop` is the CLI.
 ```mermaid
 flowchart LR
     Catalog["snippets.yml\n(version 1)"] --> Core["snipstop-core\ncatalog + session + lookup"]
-    Core --> CLI["snipstop CLI\n15 verbs"]
+    Core --> CLI["snipstop CLI\n16 verbs"]
     Core --> Capture["export --profile capture\nschema_version 1 JSON"]
     Core --> VSCode["export --format vscode\n.code-snippets"]
     Capture --> Bob["Bob Mac Capture"]

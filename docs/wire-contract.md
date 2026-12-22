@@ -12,6 +12,7 @@ value.
 ```json
 {
   "schema_version": 1,
+  "authoring": 1,
   "profile": "capture",
   "revision": "sha256:<hex>",
   "tab_mode": "all",
@@ -31,6 +32,8 @@ value.
 ```
 
 - `schema_version` is always `1`. Consumers must reject other versions.
+- `authoring` is the version of the [authoring replies](#authoring-replies)
+  this snipstop gives. It is absent before snipstop could give them.
 - `profile` names the export profile (`capture` or the full catalog).
 - `revision` is `sha256:<hex>` over the resolved catalog bytes.
 - `tab_mode` echoes `settings.capture.tab_mode`.
@@ -73,6 +76,98 @@ see the
 - Entries omitted by `--profile capture` (multiline, or non-empty
   transitive `required_vars`) never appear, so Capture needs no
   secondary filter. `check --profile capture` names each omission.
+
+## Authoring replies
+
+A form that saves snippets calls three commands with `--json`. It should
+send text on stdin (`-`), so the text never shows in a process list.
+
+| Command | Does |
+| ------- | ---- |
+| `escape -` | Converts plain text. Replies with `body`, the template, and `text`. Reads no catalog. |
+| `add TRIGGER -` | Saves a new entry. `--dry-run` only checks it. |
+| `edit TRIGGER --body -` | Replaces the text and keeps the other fields. `--dry-run` only checks it. |
+
+Every reply to `add` and `edit --body`, dry or real, saved or refused, has
+these fields:
+
+```json
+{
+  "ok": true,
+  "command": "add",
+  "trigger": "price",
+  "scope": "global",
+  "dry_run": false,
+  "read_path": "…",
+  "write_path": "…",
+  "via_chezmoi": true,
+  "before_digest": "<hex>",
+  "check": {
+    "body": "pay \\$10",
+    "text": "pay $10",
+    "stops_utf16": [],
+    "exit_utf16": 7,
+    "field_count": 0,
+    "capture": { "eligible": true, "reason": null, "direct_tab": true },
+    "existing": [],
+    "warnings": []
+  },
+  "state": {
+    "source_saved": true,
+    "chezmoi_applied": true,
+    "apply_target": "…",
+    "apply_error": null
+  }
+}
+```
+
+A reply is only this complete once the catalog and the text could be read.
+Before that, for example on invalid YAML, it holds just `ok` and `error`.
+
+- `before_digest` identifies the catalog the check ran against. Pass it to
+  `--expected-digest` to save only if nothing has changed since.
+- `check` describes the entry as if it were stored, even when it is
+  refused. After a `literal_*` refusal it reads the text as a template.
+  - `field_count` counts numbered stops, not the final exit.
+  - `capture.reason` is `scoped`, `shadowed`, `multiline`, `required_vars`,
+    `invalid_trigger`, `scope_violation`, or `cycle`.
+  - `existing` lists stored entries that meet this trigger, its own scope
+    first. Each has `trigger`, `canonical` (the one to edit), `scope`,
+    `body`, `text`, and `via`: `trigger` for the same trigger, `alias` when
+    the trigger is the capital form of `canonical`, and `capital` when the
+    trigger's own capital form is already stored. An edit lists the entry
+    itself as it was.
+  - `warnings` never stop a save. `missing_target` names in `detail` a
+    snippet the text calls that does not exist.
+- `state` describes the files now. `source_saved` means the file at
+  `write_path` holds the entry. `chezmoi_applied` means the deployed file
+  does too. `apply_error` says why a saved source is not deployed.
+
+A success adds `unchanged`, `after_digest`, and `diff`, and a real save adds
+`written_digest`. `unchanged` is `true` when the entry was already stored,
+in which case `--expected-digest` is not checked and only a missing apply is
+finished. Once a save is live, the export's `revision` is `sha256:` plus
+`written_digest`.
+
+A refusal adds `error` with `kind`, a readable `message`, and, where one
+name is at issue, `detail`:
+
+| `error.kind` | Exit | `detail` |
+| ------------ | ---- | -------- |
+| `already_exists` | 1 | the trigger |
+| `alias_conflict` | 1 | the trigger in the way |
+| `empty_body` | 1 | |
+| `invalid_trigger` | 1 | the trigger |
+| `literal_call` | 1 | the call, such as `#[fu]` |
+| `literal_unrepresentable` | 1 | |
+| `literal_variable` | 1 | the variable, such as `#{project}` |
+| `needs_variable` | 1 | variable names, comma-separated |
+| `validation` | 1 | |
+| `apply_failed` | 2 | |
+| `chezmoi_missing` | 2 | |
+| `not_found` | 2 | |
+| `target_edited` | 2 | the deployed file |
+| `conflict` | 3 | |
 
 ## Schema and config versions
 

@@ -1,16 +1,18 @@
-//! Implementations of the 15 snipstop CLI verbs.
+//! Implementations of the snipstop CLI verbs. Saving one snippet lives in `save`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::{self, IsTerminal, Read};
+use std::io::{self, Read};
 use std::path::Path;
 
 use clap::CommandFactory;
 use clap_complete::generate;
 use serde_json::{json, Value};
+use snipstop_core::authoring::literal_template;
 use snipstop_core::catalog::{
     apply_snippet_args, expand_document_calls, MatchMode, SnippetDiagnostic,
 };
+use snipstop_core::chezmoi::find_chezmoi;
 use snipstop_core::config::{
     resolve_config_path, resolve_write_target, CaptureTabMode, ConfigFile, ConfigPathSource,
     SnippetDetails, SnippetSpec, CONFIG_SCHEMA_VERSION,
@@ -22,21 +24,21 @@ use snipstop_core::migrate::{migrate_sase_file, MigrateOptions};
 use snipstop_core::session::{plan_rich_snippet_expansion, OffsetEncoding};
 use snipstop_core::variables::substitute_snippet_variables;
 use snipstop_core::yaml_edit::{
-    apply_text_atomically, content_digest, plan_move_file, plan_remove_file, plan_upsert_file,
-    render_config_yaml, MoveOptions, RemoveOptions, UpsertOptions,
+    apply_text_atomically, content_digest, plan_move_file, plan_remove_file, render_config_yaml,
+    MoveOptions, RemoveOptions,
 };
 
 use crate::app::{
-    apply_plan, copy_to_clipboard, origin_label, parse_csv_list, parse_match, parse_scope,
-    parse_vars, read_body_arg, read_editor_buffer, resolve_expand_trigger, resolve_trigger, App,
-    CliError, EXIT_OK, EXIT_USAGE, EXIT_VALIDATION,
+    apply_plan, copy_to_clipboard, origin_label, parse_csv_list, parse_scope, parse_vars,
+    read_body_arg, resolve_expand_trigger, resolve_trigger, App, CliError, EXIT_OK, EXIT_USAGE,
+    EXIT_VALIDATION,
 };
 use crate::cli::{
-    AddArgs, CheckArgs, Cli, Commands, CompletionsArgs, EditArgs, ExpandArgs, ExportArgs,
-    ExportFormat, GraphArgs, GraphFormat, InitArgs, ListArgs, MigrateArgs, MvArgs, RenderArgs,
-    RmArgs, ShowArgs,
+    CheckArgs, Cli, Commands, CompletionsArgs, EscapeArgs, ExpandArgs, ExportArgs, ExportFormat,
+    GraphArgs, GraphFormat, InitArgs, ListArgs, MigrateArgs, MvArgs, RenderArgs, RmArgs, ShowArgs,
 };
 use crate::docs;
+use crate::save::{add, edit};
 
 pub fn run(cli: Cli) -> Result<i32, CliError> {
     let app = App::from_cli(&cli);
@@ -48,6 +50,7 @@ pub fn run(cli: Cli) -> Result<i32, CliError> {
         Commands::Render(args) => render(&app, args),
         Commands::Add(args) => add(&app, args),
         Commands::Edit(args) => edit(&app, args),
+        Commands::Escape(args) => escape(&app, args),
         Commands::Rm(args) => rm(&app, args),
         Commands::Mv(args) => mv(&app, args),
         Commands::Check(args) => check(&app, args),
@@ -418,113 +421,19 @@ fn render(app: &App, args: RenderArgs) -> Result<i32, CliError> {
     Ok(EXIT_OK)
 }
 
-fn add(app: &App, args: AddArgs) -> Result<i32, CliError> {
-    let path = app.resolved_config_path()?;
-    let loaded = app.load(None, None)?;
-    let body = read_body_arg(args.body.as_deref())?;
-    let scope = parse_scope(args.scope.as_deref());
-    let match_mode = parse_match(args.match_mode);
-    let spec = build_spec(
-        body,
-        match_mode,
-        args.no_capitalize,
-        args.description.clone(),
-    );
-    let plan = plan_upsert_file(
-        &path,
-        loaded.project_overlay.as_ref(),
-        &scope,
-        &args.trigger,
-        &spec,
-        &UpsertOptions {
-            force: args.force,
-            strict_missing_targets: false,
-        },
-    )?;
-    apply_plan(
-        app,
-        &plan,
-        args.dry_run,
-        args.expected_digest.as_deref(),
-        json!({"command": "add", "trigger": args.trigger, "scope": scope.name()}),
-    )
-}
-
-fn build_spec(
-    body: String,
-    match_mode: MatchMode,
-    no_capitalize: bool,
-    description: Option<String>,
-) -> SnippetSpec {
-    if match_mode == MatchMode::Word && !no_capitalize && description.is_none() {
-        SnippetSpec::Short(body)
-    } else {
-        SnippetSpec::Detailed(SnippetDetails {
-            body,
-            match_mode,
-            capitalize: no_capitalize.then_some(false),
-            description,
-            direct_tab: None,
-        })
+fn escape(app: &App, args: EscapeArgs) -> Result<i32, CliError> {
+    let text = read_body_arg(args.text.as_deref())?;
+    let body = literal_template(&text)?;
+    if app.json {
+        return app.emit_json(&json!({
+            "ok": true,
+            "command": "escape",
+            "body": body,
+            "text": text,
+        }));
     }
-}
-
-fn edit(app: &App, args: EditArgs) -> Result<i32, CliError> {
-    let path = app.resolved_config_path()?;
-    let scope = parse_scope(args.scope.as_deref());
-    let mut last_error: Option<String> = None;
-    for _ in 0..5 {
-        let loaded = app.load(None, None)?;
-        let spec = loaded
-            .config
-            .section(&scope)
-            .and_then(|entries| entries.get(&args.trigger))
-            .cloned()
-            .ok_or_else(|| {
-                CliError::new(
-                    EXIT_USAGE,
-                    "not_found",
-                    format!("snippet {:?} not found in {scope}", args.trigger),
-                )
-            })?;
-        if let Some(err) = &last_error {
-            if io::stdin().is_terminal() && io::stderr().is_terminal() {
-                eprintln!("validation failed: {err}");
-                eprintln!("re-opening editor; fix the template and save");
-            } else {
-                return Err(CliError::new(EXIT_VALIDATION, "validation", err.clone()));
-            }
-        }
-        let edited = read_editor_buffer(spec.body())?;
-        let updated = spec.with_body(edited);
-        match plan_upsert_file(
-            &path,
-            loaded.project_overlay.as_ref(),
-            &scope,
-            &args.trigger,
-            &updated,
-            &UpsertOptions {
-                force: true,
-                strict_missing_targets: false,
-            },
-        ) {
-            Ok(plan) => {
-                return apply_plan(
-                    app,
-                    &plan,
-                    args.dry_run,
-                    None,
-                    json!({"command": "edit", "trigger": args.trigger, "scope": scope.name()}),
-                );
-            }
-            Err(err) => last_error = Some(err.to_string()),
-        }
-    }
-    Err(CliError::new(
-        EXIT_VALIDATION,
-        "validation",
-        last_error.unwrap_or_else(|| "edit validation failed".into()),
-    ))
+    app.emit_raw(&body);
+    Ok(EXIT_OK)
 }
 
 fn rm(app: &App, args: RmArgs) -> Result<i32, CliError> {
@@ -1064,7 +973,7 @@ fn doctor(app: &App) -> Result<i32, CliError> {
         }));
     }
 
-    let chezmoi_bin = which("chezmoi");
+    let chezmoi_bin = find_chezmoi().map(|path| path.display().to_string());
     let bob_bin = which("bob");
     checks.push(json!({
         "name": "host_chezmoi",

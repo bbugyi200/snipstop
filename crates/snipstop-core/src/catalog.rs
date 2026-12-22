@@ -161,6 +161,14 @@ pub enum SnippetScope {
 }
 
 impl SnippetScope {
+    /// Read a scope name the way users type it: no name and `global` both mean the shared catalog.
+    pub fn from_name(name: Option<&str>) -> Self {
+        match name {
+            None | Some("global") => Self::Global,
+            Some(name) => Self::Named(name.to_string()),
+        }
+    }
+
     /// Human-readable scope name (`global` or the named overlay).
     pub fn name(&self) -> &str {
         match self {

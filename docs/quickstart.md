@@ -24,10 +24,31 @@ snipstop show deploy
 snipstop show docs -s sase
 ```
 
-Bodies accept `-` for stdin. `add` preserves comments and `# keep-sorted`
-blocks, quotes YAML-ambiguous keys (`"--"`, `"no"`, `"yes"`), and prints a
-unified diff with `--dry-run`. Concurrent edits are guarded by a SHA-256
-digest: pass `--expected-digest SHA` and a mismatch exits `3`.
+Bodies accept `-` for stdin, minus one trailing newline. `add` preserves
+comments and `# keep-sorted` blocks, quotes YAML-ambiguous keys (`"--"`,
+`"no"`, `"yes"`), and prints a unified diff with `--dry-run`. Concurrent
+edits are guarded by a SHA-256 digest: pass `--expected-digest SHA` and a
+mismatch exits `3`, in a dry run too.
+
+Repeating an `add` or `edit` that already took effect is safe: nothing is
+written, and it succeeds. `add` refuses a trigger that is taken, and one
+that clashes with another trigger's
+[capital form](syntax.md#capitalized-aliases), unless you pass `--force`.
+Blank text is always refused.
+
+Change a body without opening an editor, keeping the entry's other fields:
+
+```bash
+snipstop edit deploy --body "deploy $1 to ${2:staging}"
+```
+
+A body is a template, so `$1` in it is a tabstop. For plain text, let
+snipstop do the escaping:
+
+```bash
+snipstop add price --literal 'pay $10'
+snipstop escape 'pay $10'    # prints: pay \$10
+```
 
 ## 3. Expand and render
 

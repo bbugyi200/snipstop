@@ -2,6 +2,7 @@ mod app;
 mod cli;
 mod commands;
 mod docs;
+mod save;
 mod style;
 
 use clap::Parser;

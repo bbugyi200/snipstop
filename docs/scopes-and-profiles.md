@@ -31,6 +31,9 @@ scopes:
 
 ## Lookup and `--scope`
 
+`--scope global` means the global layer for every verb, the same as leaving
+`--scope` out.
+
 `list`, `show`, `expand`, `render`, `graph`, and `export` accept
 `-s/--scope SCOPE`. Lookup order is exact match, then generated alias,
 then unique prefix, then up to three edit-distance suggestions.
@@ -75,5 +78,20 @@ directory.
 When `settings.chezmoi` is `true` and the resolved config lives under
 `$HOME` with a plain source file at
 `~/.local/share/chezmoi/home/dot_config/...`, writes go to that source
-file and run a scoped `chezmoi apply <target>`. `.tmpl` sources are
+file and run `chezmoi apply --force` on that one target. `.tmpl` sources are
 refused with a clear error.
+
+Nothing is written until the apply can succeed. First, snipstop:
+
+- finds `chezmoi` on `PATH`, then in `/opt/homebrew/bin`, `/usr/local/bin`,
+  `~/.local/bin`, and `~/.nix-profile/bin`, or stops with
+  `chezmoi_missing`;
+- compares the deployed file with the source. If they differ because the
+  deployed file was edited by hand, or because chezmoi has no record of
+  writing it, it stops with `target_edited`, so `--force` never discards
+  somebody's edit. If the source is merely ahead, it goes on.
+
+Each chezmoi call has no stdin and is killed after 10 seconds. Afterwards
+the deployed file must equal the source. If the apply fails anyway, the
+error is `apply_failed`, the source keeps the change, and running the same
+command again finishes the job.

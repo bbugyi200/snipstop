@@ -38,13 +38,14 @@ Usage: snipstop add [OPTIONS] <TRIGGER> [BODY]
 | -------- | ----------- |
 | `trigger` |  |
 | `body` | Snippet body; '-' reads stdin |
-| `--scope <SCOPE>` |  |
+| `--scope <SCOPE>` | Named scope to add to ('global' or omitted for the shared catalog) |
 | `--match <MATCH_MODE>` |  |
 | `--no-capitalize` |  |
 | `--description <DESCRIPTION>` |  |
-| `--force` |  |
-| `--dry-run` |  |
-| `--expected-digest <SHA>` |  |
+| `--literal` | Treat BODY as plain text: escape it so it expands to exactly itself |
+| `--force` | Replace a different entry, or accept a clash with another trigger's capital form |
+| `--dry-run` | Check and preview without writing |
+| `--expected-digest <SHA>` | Refuse (exit 3) unless the catalog still has this digest |
 | `-c, --config <PATH>` | Path to snippets.yml (overrides $SNIPSTOP_CONFIG and XDG) |
 | `--project-dir <ROOT>` | Opt-in project overlay root containing .snipstop.yml |
 | `--no-color` | Disable ANSI color even on a TTY |
@@ -101,7 +102,7 @@ Usage: snipstop doctor [OPTIONS]
 
 ### `snipstop edit`
 
-Edit a snippet body in $VISUAL or $EDITOR
+Edit a snippet body in $VISUAL or $EDITOR, or replace it with --body
 
 ```
 Usage: snipstop edit [OPTIONS] <TRIGGER>
@@ -110,8 +111,26 @@ Usage: snipstop edit [OPTIONS] <TRIGGER>
 | Argument | Description |
 | -------- | ----------- |
 | `trigger` |  |
-| `--scope <SCOPE>` |  |
-| `--dry-run` |  |
+| `--body <TEXT>` | New body, saved without opening an editor; '-' reads stdin |
+| `--scope <SCOPE>` | Named scope to edit in ('global' or omitted for the shared catalog) |
+| `--dry-run` | Check and preview without writing |
+| `--expected-digest <SHA>` | Refuse (exit 3) unless the catalog still has this digest |
+| `-c, --config <PATH>` | Path to snippets.yml (overrides $SNIPSTOP_CONFIG and XDG) |
+| `--project-dir <ROOT>` | Opt-in project overlay root containing .snipstop.yml |
+| `--no-color` | Disable ANSI color even on a TTY |
+| `--json` | Emit machine-readable JSON |
+
+### `snipstop escape`
+
+Turn plain text into a template that expands to exactly that text
+
+```
+Usage: snipstop escape [OPTIONS] [TEXT]
+```
+
+| Argument | Description |
+| -------- | ----------- |
+| `text` | Plain text to convert; '-' or omitted reads stdin |
 | `-c, --config <PATH>` | Path to snippets.yml (overrides $SNIPSTOP_CONFIG and XDG) |
 | `--project-dir <ROOT>` | Opt-in project overlay root containing .snipstop.yml |
 | `--no-color` | Disable ANSI color even on a TTY |
@@ -220,10 +239,18 @@ Usage: snipstop help doctor
 
 #### `snipstop help edit`
 
-Edit a snippet body in $VISUAL or $EDITOR
+Edit a snippet body in $VISUAL or $EDITOR, or replace it with --body
 
 ```
 Usage: snipstop help edit
+```
+
+#### `snipstop help escape`
+
+Turn plain text into a template that expands to exactly that text
+
+```
+Usage: snipstop help escape
 ```
 
 #### `snipstop help expand`

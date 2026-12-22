@@ -282,6 +282,16 @@ pub enum ConfigError {
     },
     #[error("failed to run `chezmoi apply` for {target}: {detail}")]
     ChezmoiApplyFailed { target: PathBuf, detail: String },
+    #[error("chezmoi is not installed, so {target} cannot be updated; nothing was written")]
+    ChezmoiMissing { target: PathBuf },
+    #[error(
+        "{target} was edited by hand, so it no longer matches {source_path}; nothing was written. \
+         Copy the edit into {source_path} or undo it, then try again"
+    )]
+    ChezmoiTargetEdited {
+        target: PathBuf,
+        source_path: PathBuf,
+    },
     #[error("failed to serialize JSON schema: {0}")]
     SchemaSerialize(#[from] serde_json::Error),
 }
@@ -511,6 +521,19 @@ pub enum ProfileOmissionReason {
     InvalidTrigger,
     ScopeViolation,
     Cycle,
+}
+
+impl ProfileOmissionReason {
+    /// The reason as JSON spells it.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Multiline => "multiline",
+            Self::RequiredVars => "required_vars",
+            Self::InvalidTrigger => "invalid_trigger",
+            Self::ScopeViolation => "scope_violation",
+            Self::Cycle => "cycle",
+        }
+    }
 }
 
 /// One entry excluded by a host profile filter.
@@ -836,7 +859,7 @@ pub fn validate_all_scopes(
     diagnostics
 }
 
-fn collect_active_entries(
+pub(crate) fn collect_active_entries(
     config: &ConfigFile,
     project_overlay: Option<&ConfigFile>,
     config_path: Option<&Path>,
@@ -925,7 +948,7 @@ fn collect_active_entries(
     (defs.into_values().collect(), meta)
 }
 
-fn apply_capture_profile(
+pub(crate) fn apply_capture_profile(
     composed: &ComposedCatalog,
     metadata: &BTreeMap<String, EntryMetadata>,
     capitalize_aliases: bool,
@@ -1054,7 +1077,7 @@ fn compute_revision_digest(primary: &[u8], overlay: &[u8]) -> String {
     hex::encode(hasher.finalize())
 }
 
-fn env_home_dir() -> Option<PathBuf> {
+pub(crate) fn env_home_dir() -> Option<PathBuf> {
     std::env::var_os("HOME")
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)

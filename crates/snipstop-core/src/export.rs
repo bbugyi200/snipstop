@@ -12,6 +12,11 @@ use crate::variables::substitute_snippet_variables;
 /// Schema version of the Capture / wire JSON export format.
 pub const EXPORT_SCHEMA_VERSION: u32 = 1;
 
+/// Version of the authoring replies this build gives (`add`, `edit --body`, and `escape`).
+///
+/// Consumers read it from the export they already run to learn whether they can save.
+pub const EXPORT_AUTHORING_VERSION: u32 = 1;
+
 /// Encoded tabstop arrays and exit offset named according to `OffsetEncoding`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -86,6 +91,9 @@ pub struct JsonExportEntry {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JsonExportDocument {
     pub schema_version: u32,
+    /// [`EXPORT_AUTHORING_VERSION`], or `0` in documents from before it existed.
+    #[serde(default)]
+    pub authoring: u32,
     pub profile: String,
     pub revision: String,
     pub tab_mode: CaptureTabMode,
@@ -132,6 +140,7 @@ pub fn export_json(
 
     JsonExportDocument {
         schema_version: EXPORT_SCHEMA_VERSION,
+        authoring: EXPORT_AUTHORING_VERSION,
         profile,
         revision: format!("sha256:{}", loaded.revision_digest),
         tab_mode: loaded.config.settings.capture.tab_mode,

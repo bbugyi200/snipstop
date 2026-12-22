@@ -5,9 +5,9 @@ own format without changing the engine.
 
 ## SASE and `snipstop-core`
 
-The Rust library `snipstop-core` exposes `catalog`, `session`,
-`variables`, `lookup`, `config`, `yaml_edit`, `export`, and `migrate`
-modules. Downstream Rust code depends on `snipstop-core` for composition
+The Rust library `snipstop-core` exposes `authoring`, `catalog`, `chezmoi`,
+`session`, `variables`, `lookup`, `config`, `yaml_edit`, `export`, and
+`migrate` modules. Downstream Rust code depends on `snipstop-core` for composition
 (`compose_catalog`), expansion planning (`plan_rich_snippet_expansion`
 with `OffsetEncoding::{Scalar, Utf8, Utf16}`), and atomic edits
 (`plan_upsert_file`, `plan_remove_file`, `plan_move_file` with
@@ -43,6 +43,11 @@ rules.
 For why Capture consumes an out-of-process warm snapshot instead of
 C-ABI linkage, see the
 [shared engine and transport split study](https://github.com/bbugyi200/dev--research/blob/main/202612/snipstop_shared_snippet_engine/snipstop_public_design.md#shared-engine-and-transport-split).
+
+Capture can also save snippets. The export's `authoring` field says whether
+the installed snipstop supports that, and
+[Authoring replies](wire-contract.md#authoring-replies) describes the
+commands and their JSON.
 
 ## Neovim LuaSnip and VS Code `.code-snippets`
 

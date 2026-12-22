@@ -1,0 +1,33 @@
+#!/bin/sh
+# Stand-in for chezmoi with one plain file under ~/.config, for tests/save.rs.
+# Status columns, exit codes, and records match chezmoi v2.13.1 and v2.52.1.
+# $HOME/fake-chezmoi holds: log (calls made), record (last write), and fail or noop
+# (created by a test to break `apply`).
+home=$HOME/fake-chezmoi
+mkdir -p "$home"
+echo "$*" >>"$home/log"
+for target; do :; done
+target=${target#--key=}
+source=$HOME/.local/share/chezmoi/home/dot_${target#"$HOME"/.}
+
+case $1 in
+status)
+    first=' ' second=' '
+    if [ -f "$home/record" ] && ! cmp -s "$home/record" "$target"; then first=M; fi
+    if ! cmp -s "$source" "$target"; then second=M; fi
+    if [ "$first$second" != '  ' ]; then echo "$first$second ${target#"$HOME"/}"; fi
+    ;;
+state)
+    if [ -f "$home/record" ]; then echo '{ "type": "file" }'; fi
+    ;;
+apply)
+    if [ "$2" != --force ]; then echo "chezmoi: EOF" >&2 && exit 1; fi
+    if [ -f "$home/fail" ]; then cat "$home/fail" >&2 && exit 1; fi
+    if [ -f "$home/noop" ]; then exit 0; fi
+    cp "$source" "$target" && cp "$source" "$home/record"
+    ;;
+*)
+    echo "fake chezmoi: unexpected call: $*" >&2
+    exit 64
+    ;;
+esac
