@@ -408,9 +408,16 @@ fn waiting_commits_with_other_files_hold_the_push_but_not_the_commit() {
 fn commits_the_remote_got_from_elsewhere_do_not_hold_anything() {
     let home = Home::new();
     home.commit_file(&home.repo(), "bashrc", "two\n");
-    let url = home.path().join("remote.git");
-    // Pushing to a plain path leaves this clone's memory of the remote as it was.
-    home.git(&["push", "--quiet", url.to_str().unwrap(), "master"]);
+    let remote = home.path().join("remote.git");
+    let repo = home.repo();
+    // The remote fetches, because from Git 2.56 a push to its plain path also updates this
+    // clone's memory of it.
+    home.git_in(
+        &remote,
+        &["fetch", "--quiet", repo.to_str().unwrap(), "master:master"],
+    );
+    assert_eq!(home.remote_head(), home.head());
+    assert_ne!(home.git(&["rev-parse", "origin/master"]), home.head());
     home.add("cpan", "x");
     assert_eq!(
         home.held(&["--dry-run"], "other_commits")["other_commit_count"],
