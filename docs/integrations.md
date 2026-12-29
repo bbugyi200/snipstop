@@ -42,7 +42,7 @@ rules.
 
 For why Capture consumes an out-of-process warm snapshot instead of
 C-ABI linkage, see the
-[shared engine and transport split study](https://github.com/bbugyi200/dev--research/blob/main/202612/snipstop_shared_snippet_engine/snipstop_public_design.md#shared-engine-and-transport-split).
+[shared engine and transport split study](https://github.com/bugyi-life/dev--research/blob/main/202612/snipstop_shared_snippet_engine/snipstop_public_design.md#shared-engine-and-transport-split).
 
 Capture can also save snippets. The export's `authoring` field says whether
 the installed snipstop supports that, and
@@ -114,7 +114,7 @@ rename, parent fsync) for every export format.
 
 For design background on single-visit placeholders, scope metadata, and
 atomic reloads, see the
-[VS Code export study](https://github.com/bbugyi200/dev--research/blob/main/202612/snipstop_shared_snippet_engine/snipstop_public_design.md#vs-code-export-for-luasnip).
+[VS Code export study](https://github.com/bugyi-life/dev--research/blob/main/202612/snipstop_shared_snippet_engine/snipstop_public_design.md#vs-code-export-for-luasnip).
 
 ## Shell completions
 

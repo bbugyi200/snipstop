@@ -65,7 +65,7 @@ validation errors).
 
 For design background on separating authoring scopes from surface
 filtering, see the
-[scoped YAML catalog study](https://github.com/bbugyi200/dev--research/blob/main/202612/snipstop_shared_snippet_engine/snipstop_public_design.md#scoped-yaml-catalog-and-host-profiles).
+[scoped YAML catalog study](https://github.com/bugyi-life/dev--research/blob/main/202612/snipstop_shared_snippet_engine/snipstop_public_design.md#scoped-yaml-catalog-and-host-profiles).
 
 ## Project overlays: `--project-dir`
 
